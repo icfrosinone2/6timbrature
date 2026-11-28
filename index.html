@@ -815,7 +815,7 @@ function aggiornaLog(){
       var id=idTimb(t);
       var colore=t.tipo==='ENTRATA' ? '#16a34a' : '#dc2626';
       var prima=(t.timestamp||0) < dataInizioMs;
-      var nota=(t._loc?' <span style="color:#f59e0b">⏳ in invio</span>':'')+(prima?' <span style="color:#94a3b8">(prima della data di partenza: non conteggiata)</span>':'')+(t.convalidata?' <span style="color:#b45309">📵 convalidata</span>':'')+(t.manuale?' <span style="color:#0d9488">✍️ inserita a mano</span>':'');
+      var nota=(t._loc?' <span style="color:#f59e0b">⏳ in invio</span>':'')+(prima?' <span style="color:#94a3b8">(prima della data di partenza: non conteggiata)</span>':'')+(t.convalidata?' <span style="color:#b45309">📵 convalidata</span>':'')+(t.manuale?' <span style="color:#0d9488">✍️ inserita a mano</span>':'')+(t.nota?' <span style="color:#475569">📝 '+esc(t.nota)+'</span>':'');
       html+='<div style="border-left:3px solid '+colore+'; padding:8px; margin:6px 0; background:#f8fafc; font-size:11px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; border:1px solid #e2e8f0; opacity:'+(prima?0.55:1)+'">'
         +'<div><span style="color:#64748b; font-size:10px">'+esc(t.data)+'</span>'+nota+'<br><b style="color:'+colore+'">'+esc(t.tipo)+'</b> - <b>'+esc(t.nome)+'</b> @ <b>'+esc(t.plesso)+'</b></div>'
         +'<div style="display:flex; gap:4px"><button onclick="modificaTimbratura(\''+id+'\')" style="background:#0ea5e9; color:white; border:0; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:800; cursor:pointer">Modifica</button>'
@@ -912,7 +912,7 @@ function renderCancellaTimbrature(){
     var corpo;
     if(v.m){
       var m=v.m, orT=(m.parti && m.parti.length>1) ? m.parti.map(function(p){ return esc(p.e)+'-'+esc(p.u); }).join(' / ') : (esc(m.entrata)+' - '+esc(m.uscita));
-      corpo='<span style="color:#64748b; font-size:10px">'+esc(giornoIt(m.giorno))+'</span> <span style="color:#0d9488">✍️ presenza manuale</span><br><b>'+esc(m.nome)+'</b> - '+orT;
+      corpo='<span style="color:#64748b; font-size:10px">'+esc(giornoIt(m.giorno))+'</span> <span style="color:#0d9488">✍️ presenza manuale</span><br><b>'+esc(m.nome)+'</b> - '+orT+(m.plesso?' <span style="color:#7c3aed">@ '+esc(m.plesso)+'</span>':'')+(m.nota?' <span style="color:#475569">📝 '+esc(m.nota)+'</span>':'');
     } else {
       var t=v.t, colore=t.tipo==='ENTRATA'?'#16a34a':'#dc2626';
       corpo='<span style="color:#64748b; font-size:10px">'+esc(t.data)+'</span>'+(v.ng?' <span style="color:#b45309">📵 senza GPS</span>':'')+(t.manuale?' <span style="color:#0d9488">✍️ inserita a mano</span>':'')+'<br><b style="color:'+colore+'">'+esc(t.tipo)+'</b> - <b>'+esc(t.nome)+'</b> @ '+esc(t.plesso);
@@ -997,6 +997,8 @@ function apriTimbraturaDimenticata(){
   var opt=nomi.map(function(n){ return '<option value="'+esc(n)+'">'+esc(n)+'</option>'; }).join('');
   var o=new Date(), oggi=o.getFullYear()+'-'+('0'+(o.getMonth()+1)).slice(-2)+'-'+('0'+o.getDate()).slice(-2);
   var inp='width:100%; padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; box-sizing:border-box';
+  var plU=[]; anagrafiche.forEach(function(a){ if(a.plesso && plU.indexOf(a.plesso)<0) plU.push(a.plesso); }); PLESSI_BASE.forEach(function(x){ if(plU.indexOf(x.n)<0) plU.push(x.n); }); plU.sort();
+  var optPlessi='<option value="">Il plesso del dipendente</option>'+plU.map(function(x){ return '<option value="'+esc(x)+'">'+esc(x)+'</option>'; }).join('');
   modal.innerHTML='<div style="background:white; border-radius:14px; padding:14px; width:100%; max-width:520px; max-height:94vh; overflow:auto; border:2.5px solid #f59e0b">'
     +'<div style="display:flex; justify-content:space-between; align-items:center"><h3 style="margin:0; color:#d97706; font-size:16px">➕ Aggiungi timbratura dimenticata</h3>'
     +'<button onclick="chiudiTimbraturaDimenticata()" style="background:#64748b; color:white; border:0; border-radius:50%; width:28px; height:28px; font-weight:800; cursor:pointer">✕</button></div>'
@@ -1005,6 +1007,8 @@ function apriTimbraturaDimenticata(){
     +'<label style="font-size:12px; font-weight:700; display:block; margin-top:8px">Giorno:</label><input type="date" id="dimGiorno" value="'+oggi+'" max="'+oggi+'" style="'+inp+'">'
     +'<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px"><div><label style="font-size:12px; font-weight:700">Entrata:</label><input type="time" id="dimEnt" style="'+inp+'"></div>'
     +'<div><label style="font-size:12px; font-weight:700">Uscita:</label><input type="time" id="dimUsc" style="'+inp+'"></div></div>'
+    +'<label style="font-size:12px; font-weight:700; display:block; margin-top:8px">Plesso:</label><select id="dimPlesso" style="'+inp+'">'+optPlessi+'</select>'
+    +'<label style="font-size:12px; font-weight:700; display:block; margin-top:8px">Nota (facoltativa):</label><input type="text" id="dimNota" style="'+inp+'" placeholder="es. dimenticato di timbrare, servizio esterno...">'
     +'<button id="dimBtn" onclick="aggiungiTimbraturaDimenticata()" style="margin-top:12px; width:100%; background:#f59e0b; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">➕ Aggiungi</button></div>';
 }
 function chiudiTimbraturaDimenticata(){ var m=document.getElementById('modalDimenticata'); if(m) m.style.display='none'; }
@@ -1023,7 +1027,9 @@ async function aggiungiTimbraturaDimenticata(){
     var h=daAggiungere[i][1].split(':');
     var dt=new Date(+p[0],+p[1]-1,+p[2],+h[0],+h[1],0);
     if(dt.getTime()>Date.now()+60000){ alert('Non puoi inserire una timbratura nel futuro.'); return; }
-    nuovi.push({nome:nome, tipo:daAggiungere[i][0], plesso:(a?a.plesso:'-'), data:dt.toLocaleDateString('it-IT')+', '+dt.toLocaleTimeString('it-IT'), ora:dt.toLocaleTimeString('it-IT'), timestamp:dt.getTime(), manuale:true, _loc:true});
+    var tm={nome:nome, tipo:daAggiungere[i][0], plesso:(document.getElementById('dimPlesso').value || (a?a.plesso:'-')), data:dt.toLocaleDateString('it-IT')+', '+dt.toLocaleTimeString('it-IT'), ora:dt.toLocaleTimeString('it-IT'), timestamp:dt.getTime(), manuale:true, _loc:true};
+    var ntd=(document.getElementById('dimNota').value||'').trim(); if(ntd) tm.nota=ntd;
+    nuovi.push(tm);
   }
   var btn=document.getElementById('dimBtn'); btn.disabled=true; btn.textContent='⏳ Salvo...';
   nuovi.forEach(function(t){ timbratureSalvate.unshift(t); });
@@ -1216,12 +1222,13 @@ function apriFoglioGiorno(){
     +'<label style="display:flex; gap:8px; align-items:center; font-size:12px; margin-top:6px"><input type="checkbox" id="fgTutti" onchange="renderFoglioGiorno()" style="width:18px; height:18px"> Mostra anche chi quel giorno non è in servizio</label>'
     +'<button onclick="fgPrecompila()" style="margin-top:6px; background:#e0f2fe; color:#0369a1; border:1.5px solid #7dd3fc; border-radius:8px; padding:8px; font-weight:800; font-size:12px; cursor:pointer">📋 Precompila le righe vuote con l\'orario di servizio</button>'
     +'<div id="fgLista" style="flex:1; overflow:auto; margin-top:8px; border:1px solid #e2e8f0; border-radius:8px; min-height:140px"></div>'
+    +'<div id="fgExtraBox" style="display:none; margin-top:6px; gap:6px"><select id="fgExtraSel" style="flex:1; min-width:0; padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:12px"></select><button onclick="fgAggiungiAltro()" style="background:#7c3aed; color:white; border:0; border-radius:8px; padding:8px 10px; font-weight:800; font-size:12px; cursor:pointer; flex:none">➕ Aggiungi (altro plesso)</button></div>'
     +'<div style="display:flex; gap:8px; margin-top:8px"><button id="fgBtn" onclick="salvaFoglioGiorno(false)" style="flex:1; background:#0d9488; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:13px; cursor:pointer">💾 Salva</button>'
     +'<button id="fgBtn2" onclick="salvaFoglioGiorno(true)" style="flex:1.4; background:#0f766e; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:13px; cursor:pointer">💾 Salva e vai al giorno dopo ▶</button></div></div>';
   renderFoglioGiorno();
   caricaPresenzeManuali().then(function(){ renderFoglioGiorno(); });
 }
-function chiudiFoglioGiorno(){ var m=document.getElementById('modalFoglio'); if(m) m.style.display='none'; }
+function chiudiFoglioGiorno(){ var m=document.getElementById('modalFoglio'); if(m) m.style.display='none'; window._fgExtra={}; }
 function fgCambiaPlesso(){ try{ localStorage.setItem('fg_plesso_v1', document.getElementById('fgPlesso').value); }catch(e){} renderFoglioGiorno(); }
 
 function renderFoglioGiorno(){
@@ -1230,19 +1237,28 @@ function renderFoglioGiorno(){
   var plesso=document.getElementById('fgPlesso').value, tutti=document.getElementById('fgTutti').checked;
   var p=giorno.split('-'), d=new Date(+p[0],+p[1]-1,+p[2]), gIt=giornoIt(giorno);
   var nomeG=['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'][d.getDay()];
+  window._fgExtra = window._fgExtra || {};
+  var chiaveExtra = giorno+'|'+plesso;
   var lista=[], html='<div style="background:#f0fdfa; padding:6px 8px; font-weight:800; font-size:13px; position:sticky; top:0">'+nomeG+' '+esc(gIt)+(plesso!=='TUTTI'?' - '+esc(plesso):'')+'</div>';
   var optA='<option value="">— nessuna assenza —</option>'+TIPI_ASSENZA.filter(function(t){ return !TETTI_PERMESSI[t[0]] && t[0]!==TIPO_104 && t[0]!=='Altro'; }).map(function(t){ return '<option value="'+esc(t[0])+'">'+esc(t[1])+'</option>'; }).join('');
   var inT='width:100%; padding:7px 4px; border:1.5px solid #cbd5e1; border-radius:6px; box-sizing:border-box; text-align:center; font-size:14px; min-width:0';
   anagrafiche.slice().sort(function(a,b){ return a.nome<b.nome?-1:1; }).forEach(function(a){
-    if(plesso!=='TUTTI' && a.plesso!==plesso) return;
+    var man0=presenzeManuali.find(function(m){ return m.nome===a.nome && m.giorno===giorno; });
+    var isExtra = plesso!=='TUTTI' && a.plesso!==plesso && ((man0 && man0.plesso===plesso) || (window._fgExtra[chiaveExtra]||[]).indexOf(a.nome)>=0);
+    if(plesso!=='TUTTI' && a.plesso!==plesso && !isExtra) return;
     var slots=slotsPerData(a,d);
     var servizio=slots.length>0 && inServizio(a,d);
-    if(!servizio && !tutti) return;
-    var i=lista.length, voce={nome:a.nome, slots:slots}; lista.push(voce);
+    if(!servizio && !tutti && !isExtra) return;
+    var i=lista.length, voce={nome:a.nome, slots:slots, plessoHome:a.plesso, extra:isExtra}; lista.push(voce);
     var tim=timbratureSalvate.filter(function(t){ return t.nome===a.nome && normData(t.data)===gIt; });
     var ass=giustificativiSalvati.find(function(g){ return g.nome===a.nome && normData(g.data)===gIt; });
     var man=presenzeManuali.find(function(m){ return m.nome===a.nome && m.giorno===giorno; });
-    var testa='<div style="font-size:13px"><b>'+esc(a.nome)+'</b>'+(plesso==='TUTTI'?' <span style="color:#94a3b8; font-size:10px">'+esc(a.plesso||'')+'</span>':'')+(servizio?'':' <span style="color:#b45309; font-size:10px">(non in servizio)</span>')+'</div>';
+    var testa='<div style="font-size:13px"><b>'+esc(a.nome)+'</b>'+(plesso==='TUTTI'?' <span style="color:#94a3b8; font-size:10px">'+esc(a.plesso||'')+'</span>':'')+(isExtra?' <span style="color:#7c3aed; font-size:10px; font-weight:700">(di '+esc(a.plesso||'?')+')</span>':'')+((servizio||isExtra)?'':' <span style="color:#b45309; font-size:10px">(non in servizio)</span>')+'</div>';
+    if(plesso!=='TUTTI' && a.plesso===plesso && man0 && man0.plesso && man0.plesso!==plesso){
+      voce.blocco=true;
+      html+='<div style="padding:7px 8px; border-bottom:1px solid #e2e8f0; background:#f5f3ff">'+testa+'<div style="font-size:11px; color:#7c3aed">📍 Quel giorno ha lavorato a '+esc(man0.plesso)+' (si modifica da quel plesso)</div></div>';
+      return;
+    }
     if(tim.length){
       voce.blocco=true;
       var ents=tim.filter(function(t){ return t.tipo==='ENTRATA'; }).map(function(t){ return t.ora.slice(0,5); }).sort(), usc=tim.filter(function(t){ return t.tipo==='USCITA'; }).map(function(t){ return t.ora.slice(0,5); }).sort();
@@ -1267,10 +1283,38 @@ function renderFoglioGiorno(){
       +(man?'<div style="font-size:10px; color:#0d9488">✍️ già inserita (svuota gli orari per eliminarla)</div>':'')
       +'<div style="display:grid; grid-template-columns:62px 1fr 14px 1fr; gap:4px; align-items:center; margin-top:5px; font-size:11px">'
       +'<span style="color:#64748b">Mattina</span><input id="fgE1_'+i+'" value="'+v(0,'e')+'" inputmode="numeric" maxlength="5" placeholder="entrata" onblur="fgNorm(this)" style="'+inT+'"><span>→</span><input id="fgU1_'+i+'" value="'+v(0,'u')+'" inputmode="numeric" maxlength="5" placeholder="uscita" onblur="fgNorm(this)" style="'+inT+'">'
+      +'<span style="color:#64748b">Nota</span><input id="fgN_'+i+'" value="'+esc(man&&man.nota?man.nota:'')+'" placeholder="nota (facoltativa)" style="grid-column:2 / 5; padding:7px; border:1.5px solid #cbd5e1; border-radius:6px; box-sizing:border-box; font-size:12px; min-width:0">'
       +'<span style="color:#64748b">Pomeriggio</span><input id="fgE2_'+i+'" value="'+v(1,'e')+'" inputmode="numeric" maxlength="5" placeholder="entrata" onblur="fgNorm(this)" style="'+inT+'"><span>→</span><input id="fgU2_'+i+'" value="'+v(1,'u')+'" inputmode="numeric" maxlength="5" placeholder="uscita" onblur="fgNorm(this)" style="'+inT+'"></div></div>';
   });
   window._fgLista=lista; window._fgGiorno=giorno;
+  var box=document.getElementById('fgExtraBox'), sel=document.getElementById('fgExtraSel');
+  if(box && sel){
+    box.style.display = plesso==='TUTTI' ? 'none' : 'flex';
+    var presenti=lista.map(function(v){ return v.nome; });
+    sel.innerHTML='<option value="">➕ Dipendente di un altro plesso...</option>'+anagrafiche.slice().sort(function(a,b){ return a.nome<b.nome?-1:1; }).filter(function(a){ return presenti.indexOf(a.nome)<0; }).map(function(a){ return '<option value="'+esc(a.nome)+'">'+esc(a.nome)+' ('+esc(a.plesso||'?')+')</option>'; }).join('');
+  }
   div.innerHTML=html + (lista.length ? '' : '<div style="color:#94a3b8; text-align:center; padding:16px; font-size:12px">Nessun dipendente in servizio in questo giorno</div>');
+}
+
+function fgSnapshot(){
+  var snap={}; (window._fgLista||[]).forEach(function(v,i){
+    if(v.blocco) return; var a=document.getElementById('fgA_'+i); if(!a) return;
+    snap[v.nome]={a:a.value, e1:document.getElementById('fgE1_'+i).value, u1:document.getElementById('fgU1_'+i).value, e2:document.getElementById('fgE2_'+i).value, u2:document.getElementById('fgU2_'+i).value, n:(document.getElementById('fgN_'+i)||{}).value||''};
+  }); return snap;
+}
+function fgRipristina(snap){
+  (window._fgLista||[]).forEach(function(v,i){
+    var x=snap[v.nome]; if(!x || v.blocco) return;
+    var set=function(id,val){ var e=document.getElementById(id+i); if(e) e.value=val; };
+    set('fgA_',x.a); set('fgE1_',x.e1); set('fgU1_',x.u1); set('fgE2_',x.e2); set('fgU2_',x.u2); set('fgN_',x.n);
+  });
+}
+function fgAggiungiAltro(){
+  var nome=document.getElementById('fgExtraSel').value; if(!nome) return;
+  var giorno=document.getElementById('fgGiorno').value, plesso=document.getElementById('fgPlesso').value;
+  var chiave=giorno+'|'+plesso;
+  window._fgExtra=window._fgExtra||{}; (window._fgExtra[chiave]=window._fgExtra[chiave]||[]).push(nome);
+  var snap=fgSnapshot(); renderFoglioGiorno(); fgRipristina(snap);
 }
 
 function fgPrecompila(){
@@ -1312,6 +1356,9 @@ async function salvaFoglioGiorno(avanti){
     var hm=parti[0].e.split(':');
     var rec={nome:v.nome, giorno:giorno, entrata:parti[0].e, uscita:parti[parti.length-1].u, timestamp:new Date(+g[0],+g[1]-1,+g[2],+hm[0],+hm[1]).getTime(), creato:Date.now()};
     if(parti.length>1) rec.parti=parti;
+    var plSel=document.getElementById('fgPlesso').value;
+    rec.plesso = (plSel!=='TUTTI') ? plSel : (v.plessoHome||'');
+    var nt=((document.getElementById('fgN_'+i)||{}).value||'').trim(); if(nt) rec.nota=nt;
     scrivi[key]=rec; nPres++;
   });
   if(errori.length){ alert('Controlla questi dipendenti:\n- '+errori.join('\n- ')); return; }
@@ -1500,6 +1547,8 @@ function apriPresenzeManuali(){
     +'<div style="margin-top:10px; font-size:12px; font-weight:700">Orario da inserire:</div>'
     +'<label style="display:flex; gap:8px; align-items:center; font-size:13px; margin-top:4px"><input type="radio" name="manModo" value="orario" checked onchange="manModo()" style="width:18px; height:18px"> Come da orario di servizio di ognuno</label>'
     +'<label style="display:flex; gap:8px; align-items:center; font-size:13px; margin-top:4px"><input type="radio" name="manModo" value="scelto" onchange="manModo()" style="width:18px; height:18px"> Orario che scelgo io</label>'
+    +'<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px"><div><label style="font-size:12px; font-weight:700">Plesso (facoltativo):</label><select id="manPlesso" style="'+inp+'"><option value="">Quello di ognuno</option>'+(function(){ var u=[]; anagrafiche.forEach(function(a){ if(a.plesso && u.indexOf(a.plesso)<0) u.push(a.plesso); }); return u.sort().map(function(x){ return '<option value="'+esc(x)+'">'+esc(x)+'</option>'; }).join(''); })()+'</select></div>'
+    +'<div><label style="font-size:12px; font-weight:700">Nota (facoltativa):</label><input type="text" id="manNota" style="'+inp+'" placeholder="es. dal registro cartaceo"></div></div>'
     +'<div id="manOrari" style="display:none; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px"><div><label style="font-size:12px; font-weight:700">Entrata:</label><input type="time" id="manEnt" value="07:30" style="'+inp+'"></div>'
     +'<div><label style="font-size:12px; font-weight:700">Uscita:</label><input type="time" id="manUsc" value="14:42" style="'+inp+'"></div></div>'
     +'<button onclick="inserisciPresenzeManuali()" style="margin-top:12px; width:100%; background:#0d9488; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">✍️ Inserisci presenze</button>'
@@ -1550,6 +1599,8 @@ async function inserisciPresenzeManuali(){
       if(giustificativiSalvati.some(function(x){ return x.nome===nome && normData(x.data)===gIt; })){ saltateAss++; return; }
       var hm=e.split(':');
       var rec={nome:nome, giorno:g, entrata:e.slice(0,5), uscita:u.slice(0,5), timestamp:new Date(curr.getFullYear(),curr.getMonth(),curr.getDate(),+hm[0],+hm[1]).getTime(), creato:Date.now()};
+      var plM=document.getElementById('manPlesso').value; rec.plesso = plM || an.plesso || '';
+      var ntM=(document.getElementById('manNota').value||'').trim(); if(ntM) rec.nota=ntM;
       if(modo==='orario' && slots.length>1){ rec.parti=slots.map(function(sl){ return {e:String(sl.entrata).slice(0,5), u:String(sl.uscita).slice(0,5)}; }); }
       nuove.push(rec);
     });
@@ -1574,7 +1625,7 @@ function renderListaPresenzeManuali(){
   var html='';
   presenzeManuali.filter(function(m){ return f==='TUTTI' || m.nome===f; }).slice(0,600).forEach(function(m){
     var orT = (m.parti && m.parti.length>1) ? m.parti.map(function(p){ return esc(p.e)+'-'+esc(p.u); }).join(' / ') : (esc(m.entrata)+' / '+esc(m.uscita));
-    html+='<div style="display:flex; align-items:center; gap:6px; border-bottom:1px solid #f1f5f9"><label style="flex:1; display:flex; align-items:center; gap:8px; padding:6px; font-size:12px; cursor:pointer"><input type="checkbox" class="manChk" data-k="'+esc(m._k)+'" onchange="manConta()" style="width:18px; height:18px; flex:none"><span><b>'+esc(m.nome)+'</b> - '+esc(giornoIt(m.giorno))+' - '+orT+'</span></label><button onclick="modificaPresenzaManuale(\''+esc(m._k)+'\')" style="background:#0ea5e9; color:white; border:0; border-radius:6px; padding:6px 8px; font-size:11px; font-weight:800; cursor:pointer; flex:none">✏️ Modifica</button></div>';
+    html+='<div style="display:flex; align-items:center; gap:6px; border-bottom:1px solid #f1f5f9"><label style="flex:1; display:flex; align-items:center; gap:8px; padding:6px; font-size:12px; cursor:pointer"><input type="checkbox" class="manChk" data-k="'+esc(m._k)+'" onchange="manConta()" style="width:18px; height:18px; flex:none"><span><b>'+esc(m.nome)+'</b> - '+esc(giornoIt(m.giorno))+' - '+orT+(m.plesso?' <span style="color:#7c3aed">@ '+esc(m.plesso)+'</span>':'')+(m.nota?' <span style="color:#475569">📝 '+esc(m.nota)+'</span>':'')+'</span></label><button onclick="modificaPresenzaManuale(\''+esc(m._k)+'\')" style="background:#0ea5e9; color:white; border:0; border-radius:6px; padding:6px 8px; font-size:11px; font-weight:800; cursor:pointer; flex:none">✏️ Modifica</button></div>';
   });
   div.innerHTML=html || '<div style="color:#94a3b8; text-align:center; padding:14px; font-size:12px">Nessuna presenza manuale</div>';
   manConta();
@@ -2856,11 +2907,11 @@ function generaResocontoInterno(){
           var pm = presenzeManuali.find(function(m){ return m.nome === nome && normData(giornoIt(m.giorno)) === normData(dataStrFormatted); });
           if(pm){
             var oE = pm.entrata.length===5 ? pm.entrata+':00' : pm.entrata, oU = pm.uscita.length===5 ? pm.uscita+':00' : pm.uscita;
-            timbGiorn = [ {nome:nome, tipo:'ENTRATA', ora:oE, manualeK:pm._k}, {nome:nome, tipo:'USCITA', ora:oU, manualeK:pm._k} ];
+            timbGiorn = [ {nome:nome, tipo:'ENTRATA', ora:oE, manualeK:pm._k, plessoMan:pm.plesso, notaMan:pm.nota}, {nome:nome, tipo:'USCITA', ora:oU, manualeK:pm._k} ];
             if(pm.parti && pm.parti.length > 1){
               timbGiorn = [];
               pm.parti.forEach(function(pt, ix){
-                timbGiorn.push({nome:nome, tipo:'ENTRATA', ora:pt.e+':00', manualeK:pm._k, primo:ix===0});
+                timbGiorn.push({nome:nome, tipo:'ENTRATA', ora:pt.e+':00', manualeK:pm._k, primo:ix===0, plessoMan:pm.plesso, notaMan:pm.nota});
                 timbGiorn.push({nome:nome, tipo:'USCITA', ora:pt.u+':00', manualeK:pm._k});
               });
             }
@@ -2923,11 +2974,11 @@ function generaResocontoInterno(){
           lavStr += '<div style="font-size:9px; margin-top:2px">';
           timbGiorn.forEach(tg => {
             if(tg.manualeK){
-              lavStr += `<div>• ${tg.tipo} (${tg.ora}) <span style="color:#0d9488">(manuale)</span>` + ((tg.tipo==='ENTRATA' && tg.primo!==false) ? ` <button onclick="modificaPresenzaManualeDaResoconto('${tg.manualeK}')" style="background:#0ea5e9; color:white; border:0; border-radius:3px; padding:1px 4px; font-size:8px; cursor:pointer; margin-left:4px">Modifica</button><button onclick="eliminaPresenzaManualeDaResoconto('${tg.manualeK}')" style="background:#ef4444; color:white; border:0; border-radius:3px; padding:1px 4px; font-size:8px; cursor:pointer; margin-left:4px">Del Admin</button>` : '') + `</div>`;
+              lavStr += `<div>• ${tg.tipo} (${tg.ora}) <span style="color:#0d9488">(manuale)</span>` + ((tg.tipo==='ENTRATA' && tg.primo!==false && tg.plessoMan && tg.plessoMan!==dipObj.plesso) ? ` <span style="color:#7c3aed; font-weight:700">@ ${esc(tg.plessoMan)}</span>` : '') + ((tg.tipo==='ENTRATA' && tg.primo!==false && tg.notaMan) ? ` <span style="color:#475569">📝 ${esc(tg.notaMan)}</span>` : '') + ((tg.tipo==='ENTRATA' && tg.primo!==false) ? ` <button onclick="modificaPresenzaManualeDaResoconto('${tg.manualeK}')" style="background:#0ea5e9; color:white; border:0; border-radius:3px; padding:1px 4px; font-size:8px; cursor:pointer; margin-left:4px">Modifica</button><button onclick="eliminaPresenzaManualeDaResoconto('${tg.manualeK}')" style="background:#ef4444; color:white; border:0; border-radius:3px; padding:1px 4px; font-size:8px; cursor:pointer; margin-left:4px">Del Admin</button>` : '') + `</div>`;
               return;
             }
             var globalIdx = timbratureSalvate.indexOf(tg);
-            lavStr += `<div>• ${tg.tipo} (${tg.ora})${tg.manuale ? ' ✍️' : ''} <button onclick="adminEliminaTimbraturaDaResoconto(${globalIdx})" style="background:#ef4444; color:white; border:0; border-radius:3px; padding:1px 4px; font-size:8px; cursor:pointer; margin-left:4px">Del Admin</button></div>`;
+            lavStr += `<div>• ${tg.tipo} (${tg.ora})${tg.manuale ? ' ✍️' : ''}${(tg.plesso && tg.plesso!==dipObj.plesso) ? ' <span style="color:#7c3aed; font-weight:700">@ '+esc(tg.plesso)+'</span>' : ''}${tg.nota ? ' <span style="color:#475569">📝 '+esc(tg.nota)+'</span>' : ''} <button onclick="adminEliminaTimbraturaDaResoconto(${globalIdx})" style="background:#ef4444; color:white; border:0; border-radius:3px; padding:1px 4px; font-size:8px; cursor:pointer; margin-left:4px">Del Admin</button></div>`;
           });
           lavStr += '</div>';
         }
