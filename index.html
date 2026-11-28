@@ -232,6 +232,14 @@ body{font-family:system-ui; background:#eef2f7; margin:0; padding:8px}
 <option value="Altro">Altro</option>
 </select>
 
+<label style="font-weight:700; font-size:12px; display:block; margin-top:8px">Tipo di nomina:</label>
+<select id="nuovoNominaInp" style="width:100%; padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; margin-top:2px">
+<option value="Tempo indeterminato">1 - Tempo indeterminato</option>
+<option value="Supplente annuale al 31 Agosto">2 - Supplente annuale al 31 Agosto</option>
+<option value="Supplente annuale al 30 Giugno">3 - Supplente annuale al 30 Giugno</option>
+<option value="Supplente breve e saltuario">4 - Supplente breve e saltuario</option>
+</select>
+
 <div style="background:#f0fdf4; border:1.5px solid #bbf7d0; padding:8px; border-radius:8px; margin-top:10px; font-size:11px; color:#166534">
 💡 I supplenti inseriti resteranno salvati permanentemente nell'app e pronti per essere richiamati in futuro. Cliccando conferma verrà generato anche il badge associato.
 </div>
@@ -1886,10 +1894,25 @@ function chiudiModalNuovoDip(){
   document.getElementById('modalNuovoDip').style.display = 'none';
 }
 
+// ===== Tipo di nomina =====
+const NOMINE=['Tempo indeterminato','Supplente annuale al 31 Agosto','Supplente annuale al 30 Giugno','Supplente breve e saltuario'];
+function nominaSuggerita(a){
+  var q=String((a && a.qualifica)||'').toLowerCase();
+  if(q.indexOf('supplente annuale al 30 giugno')>=0) return NOMINE[2];
+  if(q.indexOf('supplente annuale al 31 agosto')>=0) return NOMINE[1];
+  if(q.indexOf('breve')>=0 || q.indexOf('saltuario')>=0) return NOMINE[3];
+  if(q.indexOf('supplente')>=0) return '';
+  return NOMINE[0];
+}
+function optNomine(selezionata){
+  return NOMINE.map(function(n,i){ return '<option value="'+esc(n)+'"'+(n===selezionata?' selected':'')+'>'+(i+1)+' - '+esc(n)+'</option>'; }).join('');
+}
+
 function salvaNuovoDipendenteDaModal(){
   var nome = document.getElementById('nuovoNomeInp').value.trim();
   var plesso = document.getElementById('nuovoPlessoInp').value;
   var qualifica = document.getElementById('nuovoQualInp').value;
+  var nomina = (document.getElementById('nuovoNominaInp')||{}).value || '';
   
   if(!nome){ alert("Inserisci il nome e cognome!"); return; }
   
@@ -1897,6 +1920,7 @@ function salvaNuovoDipendenteDaModal(){
     nome: nome,
     plesso: plesso,
     qualifica: qualifica,
+    nomina: nomina,
     periodiServizio: [],
     orariSettimana: { lun:[{entrata:"07:30", uscita:"14:42"}], mar:[{entrata:"07:30", uscita:"14:42"}], mer:[{entrata:"07:30", uscita:"14:42"}], gio:[{entrata:"07:30", uscita:"14:42"}], ven:[{entrata:"07:30", uscita:"14:42"}], sab:[], dom:[] }
   };
@@ -1942,12 +1966,13 @@ function filtraElenco(mantieniScroll){
   
   for(var i=0;i<anagrafiche.length;i++){
     var a=anagrafiche[i];
-    if(filtro && a.nome.toLowerCase().indexOf(filtro)<0 && a.plesso.toLowerCase().indexOf(filtro)<0) continue;
+    if(filtro && a.nome.toLowerCase().indexOf(filtro)<0 && a.plesso.toLowerCase().indexOf(filtro)<0 && (a.nomina||'').toLowerCase().indexOf(filtro)<0 && (a.qualifica||'').toLowerCase().indexOf(filtro)<0) continue;
     var nomeEsc = jsq(a.nome);
     var supplTxt = (a.periodiServizio && a.periodiServizio.length > 0 && a.periodiServizio[0].supplenteDi) ? 'Supplente di: '+a.periodiServizio[0].supplenteDi : '';
+    var nominaBadge = a.nomina ? ' <span style="background:#e0f2fe; color:#075985; padding:1px 6px; border-radius:999px; font-size:9px; font-weight:700">'+esc(a.nomina)+'</span>' : ' <span style="background:#fef3c7; color:#92400e; padding:1px 6px; border-radius:999px; font-size:9px">nomina da indicare</span>';
     var supplenteBadge = supplTxt ? '<span style="background:#8b5cf6; color:white; padding:1px 5px; border-radius:999px; font-size:9px">'+supplTxt+'</span>' : '';
     
-    html+='<div style="border:1.5px solid #cbd5e1; padding:8px; margin:5px 0; border-radius:10px; background:white; display:flex; justify-content:space-between; align-items:center; gap:6px"><div style="flex:1"><b>'+a.nome+'</b> '+supplenteBadge+'<br><small style="color:#475569">'+a.plesso+' - '+a.qualifica+'</small></div><div style="display:flex; gap:4px"><button onclick="apriSchedaAnagrafica(\''+nomeEsc+'\')" style="background:#0ea5e9; color:white; border:0; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:700">Scheda</button><button onclick="eliminaDipendente(\''+nomeEsc+'\')" style="background:#ef4444; color:white; border:0; border-radius:6px; padding:6px 8px; font-size:10px; font-weight:700">Del</button></div></div>';
+    html+='<div style="border:1.5px solid #cbd5e1; padding:8px; margin:5px 0; border-radius:10px; background:white; display:flex; justify-content:space-between; align-items:center; gap:6px"><div style="flex:1"><b>'+a.nome+'</b> '+supplenteBadge+nominaBadge+'<br><small style="color:#475569">'+a.plesso+' - '+a.qualifica+'</small></div><div style="display:flex; gap:4px"><button onclick="apriSchedaAnagrafica(\''+nomeEsc+'\')" style="background:#0ea5e9; color:white; border:0; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:700">Scheda</button><button onclick="eliminaDipendente(\''+nomeEsc+'\')" style="background:#ef4444; color:white; border:0; border-radius:6px; padding:6px 8px; font-size:10px; font-weight:700">Del</button></div></div>';
   }
   html+='</div>';
   cont.innerHTML=html;
@@ -2402,7 +2427,7 @@ function stampaAssenze(){
     var riep={}; lista.forEach(function(g){ riep[g.tipo]=(riep[g.tipo]||0)+1; });
     html+='<div style="margin-bottom:18px; page-break-inside:avoid">';
     html+='<div style="font-size:14px; font-weight:800">'+esc(nome)+'</div>';
-    if(a){ html+='<div style="font-size:11px; color:#475569">'+esc(a.qualifica||'')+(a.plesso?' - '+esc(a.plesso):'')+'</div>'; }
+    if(a){ html+='<div style="font-size:11px; color:#475569">'+esc(a.qualifica||'')+(a.plesso?' - '+esc(a.plesso):'')+(a.nomina?' - '+esc(a.nomina):'')+'</div>'; }
     html+='<table style="width:100%; border-collapse:collapse; font-size:12px; margin-top:4px"><tr><th style="'+th+'; width:30%">Data</th><th style="'+th+'">Tipo di assenza</th></tr>';
     lista.forEach(function(g){ html+='<tr><td style="'+td+'">'+esc(normData(g.data))+'</td><td style="'+td+'">'+esc(tipoConAltro(g))+(g.ore?' ('+esc(g.ore)+')':'')+(dettaglio104(g)?'<br><span style="font-size:11px">'+esc(dettaglio104(g))+'</span>':'')+'</td></tr>'; });
     html+='</table>';
@@ -2482,6 +2507,7 @@ function apriSchedaAnagrafica(nome){
   for(var q=0;q<qualifiche.length;q++){ htmlModal+='<option value="'+qualifiche[q]+'" '+(a.qualifica===qualifiche[q]?'selected':'')+'>'+qualifiche[q]+'</option>'; }
   htmlModal+='</select></div>';
   htmlModal+='</div>';
+  htmlModal+='<div><label style="font-weight:700; font-size:12px">Tipo di nomina:</label><select id="editNomina" style="width:100%; padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; margin:2px 0 8px 0">'+(a.nomina ? '' : '<option value="">-- scegli --</option>')+optNomine(a.nomina || nominaSuggerita(a))+'</select></div>';
 
   htmlModal+='<div style="background:#f0f9ff; border:2.5px solid #bae6fd; padding:10px; border-radius:10px; margin:10px 0">';
   htmlModal+='<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px"><b style="color:#0369a1; font-size:12px">📅 Periodi di Servizio / Supplenze</b><button type="button" onclick="aggiungiRigaServizioModal()" style="background:#0ea5e9; color:white; border:0; border-radius:6px; padding:4px 10px; font-size:11px; font-weight:800">➕ Aggiungi Servizio</button></div>';
@@ -2657,6 +2683,7 @@ function salvaSchedaAnagrafica(nomeVecchio){
   var nuovoNome = document.getElementById('editNome').value.trim();
   var nuovoPlesso = document.getElementById('editPlesso').value;
   var nuovaQual = document.getElementById('editQual').value;
+  var nuovaNomina = (document.getElementById('editNomina')||{}).value || '';
   
   if(!nuovoNome){ alert('Nome obbligatorio'); return; }
   
@@ -2709,6 +2736,7 @@ function salvaSchedaAnagrafica(nomeVecchio){
   a.nome=nuovoNome; 
   a.plesso=nuovoPlesso; 
   a.qualifica=nuovaQual;
+  if(nuovaNomina) a.nomina=nuovaNomina;
   a.periodiServizio = nuoviPeriodi;
   a.orariSettimana=nuoveSettimane;
   a.cicloSettimane = Nrot;
@@ -3145,13 +3173,13 @@ function riduciImmagine(file){
 // ===== BACHECA: destinatari =====
 function destinatariDi(m){
   var d=m && m.destinatari; if(!d) return null;   // nessun filtro = tutti
-  var plessi=d.plessi||[], qual=d.qualifiche||[], pers=d.persone||[];
-  return anagrafiche.filter(function(a){ return pers.indexOf(a.nome)>=0 || plessi.indexOf(a.plesso)>=0 || qual.indexOf(a.qualifica)>=0; }).map(function(a){ return a.nome; });
+  var plessi=d.plessi||[], qual=d.qualifiche||[], pers=d.persone||[], nom=d.nomine||[];
+  return anagrafiche.filter(function(a){ return pers.indexOf(a.nome)>=0 || plessi.indexOf(a.plesso)>=0 || qual.indexOf(a.qualifica)>=0 || (a.nomina && nom.indexOf(a.nomina)>=0); }).map(function(a){ return a.nome; });
 }
 function avvisoPerMe(m, nome){ var d=destinatariDi(m); return !d || d.indexOf(nome)>=0; }
 function descrizioneDestinatari(m){
   var d=m && m.destinatari; if(!d) return '';
-  var p=[]; if(d.plessi && d.plessi.length) p.push('plessi: '+d.plessi.join(', ')); if(d.qualifiche && d.qualifiche.length) p.push(d.qualifiche.join(', ')); if(d.persone && d.persone.length) p.push(d.persone.length+(d.persone.length===1?' persona':' persone'));
+  var p=[]; if(d.plessi && d.plessi.length) p.push('plessi: '+d.plessi.join(', ')); if(d.qualifiche && d.qualifiche.length) p.push(d.qualifiche.join(', ')); if(d.nomine && d.nomine.length) p.push(d.nomine.join(', ')); if(d.persone && d.persone.length) p.push(d.persone.length+(d.persone.length===1?' persona':' persone'));
   return p.join(' + ');
 }
 function avvDestToggle(){
@@ -3164,7 +3192,7 @@ function avvDestConta(){
   var r=document.querySelector('input[name="avvDest"]:checked');
   if(!r || r.value!=='alcuni'){ el.textContent='Destinatari: tutti ('+anagrafiche.length+' persone)'; return; }
   var val=function(cls){ return Array.prototype.map.call(document.querySelectorAll('.'+cls+':checked'), function(c){ return c.getAttribute('data-v'); }); };
-  var dest={plessi:val('avvDP'), qualifiche:val('avvDQ'), persone:val('avvDN')};
+  var dest={plessi:val('avvDP'), qualifiche:val('avvDQ'), nomine:val('avvDM'), persone:val('avvDN')};
   el.textContent='Destinatari: '+destinatariDi({destinatari:dest}).length+' persone';
 }
 function avvDestFiltra(){
@@ -3198,6 +3226,7 @@ function apriFormBacheca(){
         +'<div id="avvDestBox" style="display:none; margin-top:8px">'
         +'<div style="font-size:11px; font-weight:800; margin-top:4px">Per plesso</div>'+plessi.map(function(x){ return chk('avvDP',x); }).join('')
         +'<div style="font-size:11px; font-weight:800; margin-top:6px">Per qualifica</div>'+qual.map(function(x){ return chk('avvDQ',x); }).join('')
+        +'<div style="font-size:11px; font-weight:800; margin-top:6px">Per tipo di nomina</div>'+NOMINE.map(function(x){ return chk('avvDM',x); }).join('')
         +'<div style="font-size:11px; font-weight:800; margin-top:6px">Persone singole</div><input type="text" id="avvDestCerca" placeholder="cerca un nome..." oninput="avvDestFiltra()" style="width:100%; padding:6px; border:1.5px solid #cbd5e1; border-radius:6px; box-sizing:border-box; margin:3px 0">'
         +'<div style="max-height:150px; overflow:auto; border:1px solid #e2e8f0; border-radius:6px; padding:4px; background:white">'+persone+'</div>'
         +'<div style="font-size:10px; color:#64748b; margin-top:4px">Riceve la comunicazione chi rientra in almeno una delle scelte.</div></div>'
@@ -3234,8 +3263,8 @@ async function pubblicaNuovoAvviso(){
   var modoDest=document.querySelector('input[name="avvDest"]:checked');
   if(modoDest && modoDest.value==='alcuni'){
     var vv=function(cls){ return Array.prototype.map.call(document.querySelectorAll('.'+cls+':checked'), function(c){ return c.getAttribute('data-v'); }); };
-    var dest={plessi:vv('avvDP'), qualifiche:vv('avvDQ'), persone:vv('avvDN')};
-    if(!dest.plessi.length && !dest.qualifiche.length && !dest.persone.length){ btn.disabled=false; btn.textContent='📢 Pubblica avviso'; alert('Hai scelto "Solo alcuni": spunta almeno un plesso, una qualifica o una persona (oppure scegli "Tutti").'); return; }
+    var dest={plessi:vv('avvDP'), qualifiche:vv('avvDQ'), nomine:vv('avvDM'), persone:vv('avvDN')};
+    if(!dest.plessi.length && !dest.qualifiche.length && !dest.nomine.length && !dest.persone.length){ btn.disabled=false; btn.textContent='📢 Pubblica avviso'; alert('Hai scelto "Solo alcuni": spunta almeno un plesso, una qualifica, un tipo di nomina o una persona (oppure scegli "Tutti").'); return; }
     avviso.destinatari=dest;
   }
   if(_allegatoTmp){ avviso.allegato={nome:_allegatoTmp.nome, tipo:_allegatoTmp.tipo, kb:Math.round(_allegatoTmp.dati.length*0.75/1024)}; }
