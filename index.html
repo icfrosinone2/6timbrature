@@ -1608,8 +1608,100 @@ function apriRegistroStampa(){
     +TIPI_ASSENZA.map(function(t){ return '<label style="display:flex; gap:8px; align-items:center; font-size:13px; padding:3px 0; cursor:pointer"><input type="checkbox" class="regTipo" data-v="'+esc(t[0])+'" checked style="width:18px; height:18px; flex:none">'+esc(t[1])+'</label>'; }).join('')
     +'</div>'
     +'<div style="font-size:11px; color:#64748b; margin-top:6px">Con presenze e assenze spuntate vedi tutti i giorni di servizio, anche quelli senza nessuna registrazione. Un dipendente per pagina. Per i permessi orari trovi i totali delle ore.</div>'
+    +'<button onclick="apriOrePermessi()" style="margin-top:10px; width:100%; background:#0d9488; color:white; border:0; border-radius:10px; padding:10px; font-weight:800; font-size:13px; cursor:pointer">⏱️ Inserisci le ore dei permessi (da recuperare, visite...)</button>'
     +'<button onclick="stampaRegistro()" style="margin-top:12px; width:100%; background:#0369a1; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">🖨️ Anteprima e stampa</button></div>';
 }
+// ===== COMPLETA LE ORE DEI PERMESSI ORARI =====
+function apriOrePermessi(){
+  var modal=document.getElementById('modalOrePerm');
+  if(!modal){
+    modal=document.createElement('div'); modal.id='modalOrePerm';
+    modal.style='position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:10009; display:flex; align-items:center; justify-content:center; padding:8px; box-sizing:border-box';
+    document.body.appendChild(modal);
+  }
+  modal.style.display='flex';
+  var o=new Date(), pad=function(n){ return ('0'+n).slice(-2); };
+  var oggi=o.getFullYear()+'-'+pad(o.getMonth()+1)+'-'+pad(o.getDate());
+  var iniz=(o.getMonth()>=8 ? o.getFullYear() : o.getFullYear()-1)+'-09-01';
+  var optD='<option value="TUTTI">Tutti i dipendenti</option>'+anagrafiche.map(function(a){ return a.nome; }).sort().map(function(n){ return '<option value="'+esc(n)+'">'+esc(n)+'</option>'; }).join('');
+  var inp='width:100%; padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; box-sizing:border-box';
+  modal.innerHTML='<div style="background:white; border-radius:14px; padding:12px; width:100%; max-width:600px; max-height:96vh; display:flex; flex-direction:column; border:2.5px solid #0d9488">'
+    +'<div style="display:flex; justify-content:space-between; align-items:center"><h3 style="margin:0; color:#0f766e; font-size:16px">⏱️ Ore dei permessi orari</h3>'
+    +'<button onclick="chiudiOrePermessi()" style="background:#64748b; color:white; border:0; border-radius:50%; width:28px; height:28px; font-weight:800; cursor:pointer">✕</button></div>'
+    +'<div style="font-size:11px; color:#475569; margin:6px 0">Scrivi per ogni permesso quante ore ha preso (es. 1:30). Servono per i totali nella stampa. Dove c\'è una presenza con ore mancanti, il suggerimento è già calcolato.</div>'
+    +'<select id="opDip" onchange="renderOrePermessi()" style="'+inp+'">'+optD+'</select>'
+    +'<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px"><div><label style="font-size:11px; font-weight:700">Dal:</label><input type="date" id="opDal" value="'+iniz+'" onchange="renderOrePermessi()" style="'+inp+'"></div><div><label style="font-size:11px; font-weight:700">Al:</label><input type="date" id="opAl" value="'+oggi+'" onchange="renderOrePermessi()" style="'+inp+'"></div></div>'
+    +'<label style="display:flex; gap:8px; align-items:center; font-size:12px; margin-top:6px; cursor:pointer"><input type="checkbox" id="opSolo" checked onchange="renderOrePermessi()" style="width:18px; height:18px"> Mostra solo i permessi senza ore indicate</label>'
+    +'<button onclick="opCompila()" style="margin-top:6px; background:#e0f2fe; color:#0369a1; border:1.5px solid #7dd3fc; border-radius:8px; padding:8px; font-weight:800; font-size:12px; cursor:pointer">📋 Compila con le ore calcolate dalle presenze</button>'
+    +'<div id="opLista" style="flex:1; overflow:auto; margin-top:8px; border:1px solid #e2e8f0; border-radius:8px; min-height:140px"></div>'
+    +'<button id="opBtn" onclick="salvaOrePermessi()" style="margin-top:8px; background:#0d9488; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">💾 Salva le ore</button></div>';
+  renderOrePermessi();
+}
+function chiudiOrePermessi(){ var m=document.getElementById('modalOrePerm'); if(m) m.style.display='none'; }
+function suggerimentoOrePermesso(g){
+  var a=anagrafiche.find(function(x){ return x.nome===g.nome; }), d0=dataDaGiust(g); if(!a || !d0) return null;
+  var dati=datiGiornoRegistro(a, d0, timbratureConteggiate());
+  if(g.tipo==='Permesso Orario da recuperare' && dati.haPresenza && dati.minLav!==null){ var m=dati.minPrev-dati.minLav; return m>0 ? m : null; }
+  return null;
+}
+function renderOrePermessi(){
+  var div=document.getElementById('opLista'); if(!div) return;
+  var dip=document.getElementById('opDip').value, dal=document.getElementById('opDal').value, al=document.getElementById('opAl').value, solo=document.getElementById('opSolo').checked;
+  var dMs=dal ? new Date(dal+'T00:00:00').getTime() : 0, aMs=al ? new Date(al+'T23:59:59').getTime() : Infinity;
+  var lista=giustificativiSalvati.filter(function(g){
+    if(TIPI_ORARI.indexOf(g.tipo)<0) return false;
+    var ms=parseDataIt(normData(g.data)); if(ms===null || ms<dMs || ms>aMs) return false;
+    if(dip!=='TUTTI' && g.nome!==dip) return false;
+    if(solo && (hmToMin(g.ore) || g.tipo===TIPO_ORE_ECC)) return false;
+    return true;
+  }).sort(function(a,b){ return (a.nome<b.nome?-1:a.nome>b.nome?1:0) || (parseDataIt(normData(a.data))-parseDataIt(normData(b.data))); });
+  window._opLista=lista;
+  var html='';
+  lista.forEach(function(g,i){
+    var sug=suggerimentoOrePermesso(g);
+    html+='<div style="display:flex; align-items:center; gap:8px; padding:7px 8px; border-bottom:1px solid #f1f5f9">'
+      +'<div style="flex:1; min-width:0; font-size:12px"><b>'+esc(g.nome)+'</b> - '+esc(normData(g.data))+'<br><span style="color:#7e22ce">'+esc(tipoConAltro(g))+'</span>'+(sug?' <span style="color:#0d9488">(dalle presenze: '+minToHM(sug)+')</span>':'')+'</div>'
+      +'<input id="opO_'+i+'" data-sug="'+(sug?minToHM(sug):'')+'" value="'+esc(g.ore||'')+'" placeholder="ore" inputmode="numeric" style="width:70px; padding:8px 4px; border:1.5px solid #cbd5e1; border-radius:6px; text-align:center; font-size:14px"></div>';
+  });
+  div.innerHTML=html || '<div style="color:#94a3b8; text-align:center; padding:16px; font-size:12px">Nessun permesso orario da completare nel periodo scelto</div>';
+}
+function opCompila(){
+  (window._opLista||[]).forEach(function(g,i){ var e=document.getElementById('opO_'+i); if(e && !e.value && e.getAttribute('data-sug')) e.value=e.getAttribute('data-sug'); });
+}
+async function salvaOrePermessi(){
+  var lista=window._opLista||[], mod=[], errori=[];
+  lista.forEach(function(g,i){
+    var e=document.getElementById('opO_'+i); if(!e) return;
+    var v=(e.value||'').trim(), old=g.ore||'';
+    if(v===old) return;
+    if(!v){ if(TETTI_PERMESSI[g.tipo]){ errori.push(g.nome+' '+normData(g.data)+': per questo permesso le ore sono obbligatorie'); } else { mod.push({g:g, ore:''}); } return; }
+    var m=hmToMin(v); if(m===null || m<=0 || m>12*60){ errori.push(g.nome+' '+normData(g.data)+': ore non valide'); return; }
+    mod.push({g:g, ore:minToHM(m)});
+  });
+  if(errori.length){ alert('Controlla:\n- '+errori.slice(0,8).join('\n- ')); return; }
+  if(!mod.length){ alert('Non hai cambiato nessuna ora.'); return; }
+  // tetto annuo per visita medica e assemblea sindacale
+  var delta={};
+  mod.forEach(function(x){
+    var t=TETTI_PERMESSI[x.g.tipo]; if(!t) return;
+    var an=annoScolasticoDi(dataDaGiust(x.g)), k=x.g.nome+'|'+x.g.tipo+'|'+an;
+    delta[k]=(delta[k]||0)+(hmToMin(x.ore)||0)-(hmToMin(x.g.ore)||0);
+    x._k2={nome:x.g.nome, tipo:x.g.tipo, an:an};
+  });
+  for(var k in delta){
+    var q=k.split('|'), t=TETTI_PERMESSI[q[1]], usate=minPermessoUsati(q[0],q[1],+q[2]);
+    if(usate+delta[k]>t.max){ errori.push(q[0]+': supererebbe il limite di '+minToHM(t.max)+' ore per '+t.nome+' (anno '+etichettaAnnoScol(+q[2])+')'); }
+  }
+  if(errori.length){ alert('⛔ Non salvato.\n- '+errori.join('\n- ')); return; }
+  var btn=document.getElementById('opBtn'); btn.disabled=true; btn.textContent='⏳ Salvo...';
+  mod.forEach(function(x){ if(x.ore) x.g.ore=x.ore; else delete x.g.ore; });
+  salvaGiustLocali();
+  var esiti=await Promise.all(mod.map(function(x){ return aggiornaGiustCloud(x.g); }));
+  btn.disabled=false; btn.textContent='💾 Salva le ore';
+  renderOrePermessi();
+  alert(esiti.some(function(ok){ return !ok; }) ? '⚠️ Alcune ore non sono state salvate nel cloud. Controlla internet e riprova.' : '✅ Ore salvate per '+mod.length+' permessi.');
+}
+
 function regTipiTutti(v){ Array.prototype.forEach.call(document.querySelectorAll('.regTipo'), function(c){ c.checked=v; }); }
 
 function chiudiRegistroStampa(){ var m=document.getElementById('modalRegistro'); if(m) m.style.display='none'; }
@@ -1617,7 +1709,7 @@ function chiudiRegistroStampa(){ var m=document.getElementById('modalRegistro');
 // ore di un permesso orario (minuti) oppure null se non indicate
 function oreDiPermesso(g, d){
   var m=hmToMin(g.ore); if(m) return m;
-  if(g.tipo==='Permesso Orario da recuperare' && d.haPresenza && d.minLav!==null) return Math.max(0, d.minPrev - d.minLav);
+  if(g.tipo==='Permesso Orario da recuperare' && d.haPresenza && d.minLav!==null){ var mancano=d.minPrev - d.minLav; return mancano>0 ? mancano : null; }
   if(g.tipo===TIPO_ORE_ECC && d.minPrev) return d.minPrev;
   return null;
 }
@@ -2271,6 +2363,7 @@ function apriGestioneGiustificativi(){
   prot += '<button onclick="stampaAssenze()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:10px; font-weight:800; width:100%; margin-top:10px; cursor:pointer">🖨️ Anteprima e stampa</button>';
   prot += '</div>';
 
+  prot += '<button onclick="apriOrePermessi()" style="margin-bottom:8px; width:100%; background:#0d9488; color:white; border:0; border-radius:8px; padding:9px; font-weight:800; font-size:12px; cursor:pointer">⏱️ Inserisci le ore dei permessi orari</button>';
   prot += '<b style="font-size:12px; color:#1e293b">Assenze Registrate:</b>';
   prot += '<div id="listaGiustificativiUI" style="max-height:180px; overflow:auto; margin-top:6px"></div>';
   window._htmlGiustProtetto = prot;
