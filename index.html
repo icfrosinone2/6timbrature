@@ -439,6 +439,7 @@ function erroreTetto(nome, tipo, minRichiesti, dataIt){
   if(usate+minRichiesti>t.max) return 'limite superato per '+t.nome+' ('+minToHM(t.max)+' ore/anno): già usate '+minToHM(usate)+', residuo '+minToHM(Math.max(0,t.max-usate));
   return '';
 }
+const TIPI_ORARI=['Permesso Orario da recuperare','Permesso Motivi personali e/o familiari','Visita Specialistica','Permesso orario visita medica','Permesso orario assemblea sindacale','Riposo compensativo (ore eccedenti)'];
 function annoScolasticoDi(d){ return d.getMonth()>=8 ? d.getFullYear() : d.getFullYear()-1; }
 function etichettaAnnoScol(anno){ return anno+'/'+String(anno+1).slice(-2); }
 function minPermessoUsati(nome, tipo, anno){
@@ -1370,7 +1371,7 @@ async function salvaFoglioGiorno(avanti){
         // ha anche gli orari: salva anche la presenza (sotto)
       } else {
         if(any){ errori.push(v.nome+' (assenza e orari insieme)'); return; }
-        assenze.push({nome:v.nome, tipo:ass, ore:(ass===TIPO_ORE_ECC && oreMinF)?minToHM(oreMinF):undefined}); if(v.esistente) cancella.push(key); return;
+        assenze.push({nome:v.nome, tipo:ass, ore:(TIPI_ORARI.indexOf(ass)>=0 && oreMinF)?minToHM(oreMinF):undefined}); if(v.esistente) cancella.push(key); return;
       }
     }
     if(!any){ if(v.esistente) cancella.push(key); return; }
@@ -1602,17 +1603,32 @@ function apriRegistroStampa(){
     +'<div style="margin-top:10px; font-size:12px; font-weight:700">Cosa stampare:</div>'
     +'<label style="display:flex; gap:8px; align-items:center; font-size:14px; margin-top:4px; cursor:pointer"><input type="checkbox" id="regPres" checked style="width:20px; height:20px"> ✅ Registro presenze (orari e ore lavorate)</label>'
     +'<label style="display:flex; gap:8px; align-items:center; font-size:14px; margin-top:4px; cursor:pointer"><input type="checkbox" id="regAss" checked style="width:20px; height:20px"> 📝 Assenze (ferie, malattia, permessi...)</label>'
-    +'<div style="font-size:11px; color:#64748b; margin-top:6px">Con tutte e due spuntate vedi tutti i giorni di servizio, anche quelli senza nessuna registrazione. Un dipendente per pagina.</div>'
+    +'<div style="margin-top:10px; border:1.5px solid #bae6fd; background:#f0f9ff; border-radius:10px; padding:8px"><div style="display:flex; justify-content:space-between; align-items:center; gap:6px"><div style="font-size:12px; font-weight:800; color:#075985">Quali assenze stampare:</div>'
+    +'<div style="display:flex; gap:4px"><button type="button" onclick="regTipiTutti(true)" style="background:#0ea5e9; color:white; border:0; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:800; cursor:pointer">Tutte</button><button type="button" onclick="regTipiTutti(false)" style="background:#94a3b8; color:white; border:0; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:800; cursor:pointer">Nessuna</button></div></div>'
+    +TIPI_ASSENZA.map(function(t){ return '<label style="display:flex; gap:8px; align-items:center; font-size:13px; padding:3px 0; cursor:pointer"><input type="checkbox" class="regTipo" data-v="'+esc(t[0])+'" checked style="width:18px; height:18px; flex:none">'+esc(t[1])+'</label>'; }).join('')
+    +'</div>'
+    +'<div style="font-size:11px; color:#64748b; margin-top:6px">Con presenze e assenze spuntate vedi tutti i giorni di servizio, anche quelli senza nessuna registrazione. Un dipendente per pagina. Per i permessi orari trovi i totali delle ore.</div>'
     +'<button onclick="stampaRegistro()" style="margin-top:12px; width:100%; background:#0369a1; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">🖨️ Anteprima e stampa</button></div>';
 }
+function regTipiTutti(v){ Array.prototype.forEach.call(document.querySelectorAll('.regTipo'), function(c){ c.checked=v; }); }
+
 function chiudiRegistroStampa(){ var m=document.getElementById('modalRegistro'); if(m) m.style.display='none'; }
 
+// ore di un permesso orario (minuti) oppure null se non indicate
+function oreDiPermesso(g, d){
+  var m=hmToMin(g.ore); if(m) return m;
+  if(g.tipo==='Permesso Orario da recuperare' && d.haPresenza && d.minLav!==null) return Math.max(0, d.minPrev - d.minLav);
+  if(g.tipo===TIPO_ORE_ECC && d.minPrev) return d.minPrev;
+  return null;
+}
 function stampaRegistro(){
   var sel=document.getElementById('regDip').value, dal=document.getElementById('regDal').value, al=document.getElementById('regAl').value;
   var inclPres=document.getElementById('regPres').checked, inclAss=document.getElementById('regAss').checked;
   if(!dal || !al){ alert('Scegli le date Dal / Al.'); return; }
   if(dal>al){ alert('La data "Dal" è dopo la data "Al".'); return; }
   if(!inclPres && !inclAss){ alert('Spunta almeno una voce: presenze e/o assenze.'); return; }
+  var tipiSel={}; Array.prototype.forEach.call(document.querySelectorAll('.regTipo'), function(c){ if(c.checked) tipiSel[c.getAttribute('data-v')]=true; });
+  if(inclAss && !Object.keys(tipiSel).length){ alert('Scegli almeno un tipo di assenza da stampare (oppure togli la spunta alle assenze).'); return; }
   var persone=anagrafiche.filter(function(a){ return sel==='TUTTI' || (sel.indexOf('P:')===0 ? a.plesso===sel.slice(2) : a.nome===sel.slice(2)); }).sort(function(a,b){ return a.nome<b.nome?-1:1; });
   var a1=dal.split('-'), a2=al.split('-'), inizio=new Date(+a1[0],+a1[1]-1,+a1[2]), fine=new Date(+a2[0],+a2[1]-1,+a2[2]);
   var conteggiate=timbratureConteggiate();
@@ -1620,13 +1636,13 @@ function stampaRegistro(){
   var th='border:1px solid #94a3b8; padding:4px; background:#e2e8f0; text-align:left; font-size:11px', td='border:1px solid #94a3b8; padding:4px; font-size:11px; vertical-align:top';
   var blocchi=[];
   persone.forEach(function(a){
-    var righe='', totMin=0, nPres=0, ass={}, nRighe=0;
+    var righe='', totMin=0, nPres=0, ass={}, permTot={}, permND={}, nRighe=0;
     var cur=new Date(inizio.getFullYear(),inizio.getMonth(),inizio.getDate());
     while(cur<=fine){
-      var d=datiGiornoRegistro(a,cur,conteggiate), g=d.giust;
+      var d=datiGiornoRegistro(a,cur,conteggiate), gAll=d.giust, g=(gAll && tipiSel[gAll.tipo]) ? gAll : null;
       var inServ = d.slots.length>0 && inServizio(a,cur);
       var mostraPres = inclPres && d.haPresenza, mostraAss = inclAss && !!g;
-      var vuoto = !d.haPresenza && !g && inServ && inclPres && inclAss;
+      var vuoto = !d.haPresenza && !gAll && inServ && inclPres && inclAss;
       if(mostraPres || mostraAss || vuoto){
         var orario='', ore='', note=[];
         if(d.haPresenza && inclPres){
@@ -1638,13 +1654,19 @@ function stampaRegistro(){
           if(d.manuale) note.push('inserita a mano');
           if(d.nota) note.push(d.nota);
         }
-        if(g){
-          var det=tipoConAltro(g)+(g.ore?' ('+g.ore+')':'')+(dettaglio104(g)?' - '+dettaglio104(g):'');
+        if(g && inclAss){
+          var mp=oreDiPermesso(g,d), orario_=TIPI_ORARI.indexOf(g.tipo)>=0;
+          var det=tipoConAltro(g)+(dettaglio104(g)?' - '+dettaglio104(g):'');
+          if(orario_){
+            if(mp!==null){ det+=' ('+minToHM(mp)+' ore)'; permTot[g.tipo]=(permTot[g.tipo]||0)+mp; }
+            else { det+=' (ore non indicate)'; permND[g.tipo]=(permND[g.tipo]||0)+1; }
+            if(!(d.haPresenza && inclPres) && mp!==null) ore='perm. '+minToHM(mp);
+          }
           if(!d.haPresenza && TETTI_PERMESSI[g.tipo]){
             var pm=hmToMin(g.ore)||0, resto=Math.max(0,d.minPrev-pm);
             det+=' + servizio '+minToHM(resto); if(inclPres){ ore=minToHM(d.minPrev); totMin+=d.minPrev; nPres++; }
           }
-          if(inclAss){ note.push(det); ass[tipoConAltro(g)]=(ass[tipoConAltro(g)]||0)+1; }
+          note.push(det); ass[tipoConAltro(g)]=(ass[tipoConAltro(g)]||0)+1;
         }
         if(vuoto) note.push('— nessuna registrazione —');
         righe+='<tr><td style="'+td+'">'+esc(fmtDataIt(cur.getTime()))+'</td><td style="'+td+'">'+giorniN[cur.getDay()]+'</td><td style="'+td+'">'+esc(orario)+'</td><td style="'+td+'; text-align:right">'+esc(ore)+'</td><td style="'+td+'">'+esc(note.join(' · '))+'</td></tr>';
@@ -1655,11 +1677,18 @@ function stampaRegistro(){
     if(!nRighe) return;
     var riep=[];
     if(inclPres) riep.push('<b>Giorni di presenza: '+nPres+'</b> &nbsp;|&nbsp; <b>Ore totali: '+minToHM(totMin)+'</b>');
-    if(inclAss && Object.keys(ass).length) riep.push('<b>Assenze:</b> '+Object.keys(ass).map(function(k){ return esc(k)+': '+ass[k]+' gg'; }).join(' &nbsp;|&nbsp; '));
+    if(inclAss && Object.keys(ass).length){
+      riep.push('<b>Assenze:</b> '+Object.keys(ass).map(function(k){ return esc(k)+': '+ass[k]+' gg'; }).join(' &nbsp;|&nbsp; '));
+      var tipiOre=Object.keys(permTot).concat(Object.keys(permND).filter(function(k){ return permTot[k]===undefined; }));
+      if(tipiOre.length){
+        var sommaP=0;
+        riep.push('<b>Totale ore dei permessi:</b> '+tipiOre.map(function(k){ sommaP+=(permTot[k]||0); return esc(k)+': <b>'+minToHM(permTot[k]||0)+' ore</b>'+(permND[k]?' (+'+permND[k]+' senza ore indicate)':''); }).join(' &nbsp;|&nbsp; ')+' &nbsp;=&nbsp; <b>'+minToHM(sommaP)+' ore in tutto</b>');
+      }
+    }
     blocchi.push('<div style="page-break-after:always; margin-bottom:18px">'
       +'<div style="font-size:15px; font-weight:800">'+esc(a.nome)+'</div>'
       +'<div style="font-size:11px; color:#475569; margin-bottom:6px">'+esc(a.qualifica||'')+(a.plesso?' - '+esc(a.plesso):'')+(a.nomina?' - '+esc(a.nomina):'')+'</div>'
-      +'<table style="width:100%; border-collapse:collapse"><tr><th style="'+th+'; width:15%">Data</th><th style="'+th+'; width:8%">Giorno</th><th style="'+th+'; width:25%">Orario</th><th style="'+th+'; width:10%">Ore</th><th style="'+th+'">Note / Assenza</th></tr>'+righe+'</table>'
+      +'<table style="width:100%; border-collapse:collapse"><tr><th style="'+th+'; width:14%">Data</th><th style="'+th+'; width:7%">Giorno</th><th style="'+th+'; width:24%">Orario</th><th style="'+th+'; width:11%">Ore</th><th style="'+th+'">Note / Assenza</th></tr>'+righe+'</table>'
       +'<div style="font-size:12px; margin-top:6px">'+riep.join('<br>')+'</div></div>');
   });
   var titolo='Registro '+(inclPres&&inclAss?'presenze e assenze':(inclPres?'presenze':'assenze'));
@@ -2219,7 +2248,7 @@ function apriGestioneGiustificativi(){
   html += '<label style="font-size:11px; font-weight:700; display:block; margin-top:6px">Tipo Assenza / Voce:</label><select id="giustTipo" onchange="giustTipoCambia()" style="'+inp+'">'+optTipi+'</select>';
   html += '<div style="font-size:11px; font-weight:700; margin-top:8px">Periodi (dal - al):</div><div id="giustPeriodi"></div>';
   html += '<button type="button" onclick="aggiungiPeriodoGiust()" style="background:#e9d5ff; color:#6b21a8; border:0; border-radius:8px; padding:8px; font-weight:800; width:100%; margin-top:6px; cursor:pointer; font-size:12px">➕ Aggiungi un altro periodo</button>';
-  html += '<div style="margin-top:6px"><label style="font-size:11px; font-weight:700; display:block">Ore usate (es. 1:30). Obbligatorie per Visita medica e Assemblea sindacale; per il Riposo compensativo vuoto = giornata intera</label><input type="text" id="giustOre" placeholder="es. 2:30" style="'+inp+'"></div>';
+  html += '<div style="margin-top:6px"><label style="font-size:11px; font-weight:700; display:block">Ore del permesso (es. 1:30): obbligatorie per Visita medica e Assemblea sindacale; per gli altri permessi orari sono facoltative ma servono per i totali; per il Riposo compensativo vuoto = giornata intera</label><input type="text" id="giustOre" placeholder="es. 2:30" style="'+inp+'"></div>';
   html += '<div id="giustMalattiaBox" style="display:none; margin-top:8px; background:#eff6ff; border:1.5px solid #93c5fd; border-radius:8px; padding:8px"><label style="font-size:11px; font-weight:700; display:block">🏥 Numero del certificato medico <span style="font-weight:400; color:#64748b">(facoltativo)</span></label><input type="text" id="giustCertificato" style="'+inp+'" placeholder="es. 123456789"></div>';
   html += '<div id="giustAltroBox" style="display:none; margin-top:8px; background:#fefce8; border:1.5px solid #fde047; border-radius:8px; padding:8px"><label style="font-size:11px; font-weight:700; display:block">📌 Scrivi di quale assenza si tratta:</label><input type="text" id="giustAltro" style="'+inp+'" placeholder="es. lutto, matrimonio, concorso..."></div>';
   var optPar='<option value="">-- scegli la parentela --</option>'+PARENTELE_104.map(function(x){ return '<option value="'+esc(x)+'">'+esc(x)+'</option>'; }).join('');
@@ -2310,7 +2339,7 @@ async function salvaModificaAssenza(){
   var ore='';
   var oreTxt=(document.getElementById('modOre').value||'').trim();
   if(TETTI_PERMESSI[tipo] && !oreTxt){ alert('Per questo permesso scrivi le ore usate (es. 1:30).'); return; }
-  if((tipo===TIPO_ORE_ECC || TETTI_PERMESSI[tipo]) && oreTxt){ var mo=hmToMin(oreTxt); if(mo===null || mo<=0 || mo>12*60){ alert('Ore non valide. Scrivi per esempio 2:30'); return; } ore=minToHM(mo); }
+  if(TIPI_ORARI.indexOf(tipo)>=0 && oreTxt){ var mo=hmToMin(oreTxt); if(mo===null || mo<=0 || mo>12*60){ alert('Ore non valide. Scrivi per esempio 2:30'); return; } ore=minToHM(mo); }
   var dati104=null;
   if(tipo===TIPO_104){
     var persona=(document.getElementById('modPersona').value||'').trim(), parentela=document.getElementById('modParentela').value, riv=document.getElementById('modRivedibile').value;
@@ -2413,7 +2442,7 @@ async function aggiungiGiustificativo(){
   var tipo = document.getElementById('giustTipo').value;
   var righe = document.querySelectorAll('#giustPeriodi .giustRiga');
   var ore = '';
-  if(tipo===TIPO_ORE_ECC || TETTI_PERMESSI[tipo]){
+  if(TIPI_ORARI.indexOf(tipo)>=0){
     var oreTxt=(document.getElementById('giustOre').value||'').trim();
     if(!oreTxt && TETTI_PERMESSI[tipo]){ alert('Per questo permesso scrivi le ore usate (es. 1:30).'); return; }
     if(oreTxt){ var mo=hmToMin(oreTxt); if(mo===null || mo<=0 || mo>12*60){ alert('Ore non valide. Scrivi per esempio 2:30'); return; } ore=minToHM(mo); }
