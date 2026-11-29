@@ -431,6 +431,14 @@ const TETTI_PERMESSI={
   'Permesso orario visita medica':{max:18*60, nome:'visita medica'},
   'Permesso orario assemblea sindacale':{max:10*60, nome:'assemblea sindacale'}
 };
+// messaggio di errore se un nuovo permesso orario fa superare il tetto annuo (stringa vuota = ok)
+function erroreTetto(nome, tipo, minRichiesti, dataIt){
+  var t=TETTI_PERMESSI[tipo]; if(!t) return '';
+  var ms=parseDataIt(normData(dataIt)); if(ms===null) return '';
+  var anno=annoScolasticoDi(new Date(ms)), usate=minPermessoUsati(nome,tipo,anno);
+  if(usate+minRichiesti>t.max) return 'limite superato per '+t.nome+' ('+minToHM(t.max)+' ore/anno): già usate '+minToHM(usate)+', residuo '+minToHM(Math.max(0,t.max-usate));
+  return '';
+}
 function annoScolasticoDi(d){ return d.getMonth()>=8 ? d.getFullYear() : d.getFullYear()-1; }
 function etichettaAnnoScol(anno){ return anno+'/'+String(anno+1).slice(-2); }
 function minPermessoUsati(nome, tipo, anno){
@@ -1248,7 +1256,7 @@ function renderFoglioGiorno(){
   window._fgExtra = window._fgExtra || {};
   var chiaveExtra = giorno+'|'+plesso;
   var lista=[], html='<div style="background:#f0fdfa; padding:6px 8px; font-weight:800; font-size:13px; position:sticky; top:0">'+nomeG+' '+esc(gIt)+(plesso!=='TUTTI'?' - '+esc(plesso):'')+'</div>';
-  var optA='<option value="">— nessuna assenza —</option>'+TIPI_ASSENZA.filter(function(t){ return !TETTI_PERMESSI[t[0]] && t[0]!==TIPO_104 && t[0]!=='Altro'; }).map(function(t){ return '<option value="'+esc(t[0])+'">'+esc(t[1])+'</option>'; }).join('');
+  var optA='<option value="">— nessuna assenza —</option>'+TIPI_ASSENZA.filter(function(t){ return t[0]!==TIPO_104 && t[0]!=='Altro'; }).map(function(t){ return '<option value="'+esc(t[0])+'">'+esc(t[1])+'</option>'; }).join('');
   var inT='width:100%; padding:7px 4px; border:1.5px solid #cbd5e1; border-radius:6px; box-sizing:border-box; text-align:center; font-size:14px; min-width:0';
   anagrafiche.slice().sort(function(a,b){ return a.nome<b.nome?-1:1; }).forEach(function(a){
     var man0=presenzeManuali.find(function(m){ return m.nome===a.nome && m.giorno===giorno; });
@@ -1287,7 +1295,7 @@ function renderFoglioGiorno(){
     voce.esistente=!!man;
     var v=function(n,k){ return parti[n] ? esc(parti[n][k]) : ''; };
     html+='<div style="padding:7px 8px; border-bottom:1px solid #e2e8f0">'
-      +'<div style="display:flex; justify-content:space-between; gap:6px; align-items:center">'+testa+'<select id="fgA_'+i+'" style="max-width:48%; padding:5px; border:1.5px solid #cbd5e1; border-radius:6px; font-size:11px">'+optA+'</select></div>'
+      +'<div style="display:flex; justify-content:space-between; gap:6px; align-items:center">'+testa+'<div style="display:flex; gap:4px; max-width:55%; align-items:center"><select id="fgA_'+i+'" style="min-width:0; flex:1; padding:5px; border:1.5px solid #cbd5e1; border-radius:6px; font-size:11px">'+optA+'</select><input id="fgO_'+i+'" placeholder="ore" inputmode="numeric" style="width:46px; padding:5px 2px; border:1.5px solid #cbd5e1; border-radius:6px; font-size:11px; text-align:center" title="ore del permesso (es. 3:00)"></div></div>'
       +(man?'<div style="font-size:10px; color:#0d9488">✍️ già inserita (svuota gli orari per eliminarla)</div>':'')
       +'<div style="display:grid; grid-template-columns:62px 1fr 14px 1fr; gap:4px; align-items:center; margin-top:5px; font-size:11px">'
       +'<span style="color:#64748b">Mattina</span><input id="fgE1_'+i+'" value="'+v(0,'e')+'" inputmode="numeric" maxlength="5" placeholder="entrata" onblur="fgNorm(this)" style="'+inT+'"><span>→</span><input id="fgU1_'+i+'" value="'+v(0,'u')+'" inputmode="numeric" maxlength="5" placeholder="uscita" onblur="fgNorm(this)" style="'+inT+'">'
@@ -1307,14 +1315,14 @@ function renderFoglioGiorno(){
 function fgSnapshot(){
   var snap={}; (window._fgLista||[]).forEach(function(v,i){
     if(v.blocco) return; var a=document.getElementById('fgA_'+i); if(!a) return;
-    snap[v.nome]={a:a.value, e1:document.getElementById('fgE1_'+i).value, u1:document.getElementById('fgU1_'+i).value, e2:document.getElementById('fgE2_'+i).value, u2:document.getElementById('fgU2_'+i).value, n:(document.getElementById('fgN_'+i)||{}).value||''};
+    snap[v.nome]={o:(document.getElementById('fgO_'+i)||{}).value||'', a:a.value, e1:document.getElementById('fgE1_'+i).value, u1:document.getElementById('fgU1_'+i).value, e2:document.getElementById('fgE2_'+i).value, u2:document.getElementById('fgU2_'+i).value, n:(document.getElementById('fgN_'+i)||{}).value||''};
   }); return snap;
 }
 function fgRipristina(snap){
   (window._fgLista||[]).forEach(function(v,i){
     var x=snap[v.nome]; if(!x || v.blocco) return;
     var set=function(id,val){ var e=document.getElementById(id+i); if(e) e.value=val; };
-    set('fgA_',x.a); set('fgE1_',x.e1); set('fgU1_',x.u1); set('fgE2_',x.e2); set('fgU2_',x.u2); set('fgN_',x.n);
+    set('fgA_',x.a); set('fgO_',x.o||''); set('fgE1_',x.e1); set('fgU1_',x.u1); set('fgE2_',x.e2); set('fgU2_',x.u2); set('fgN_',x.n);
   });
 }
 function fgAggiungiAltro(){
@@ -1351,8 +1359,19 @@ async function salvaFoglioGiorno(avanti){
     var any=vals.some(function(x){ return x!==''; });
     var key=chiaveMan(v.nome,giorno);
     if(ass){
-      if(any){ errori.push(v.nome+' (assenza e orari insieme)'); return; }
-      assenze.push({nome:v.nome, tipo:ass}); if(v.esistente) cancella.push(key); return;
+      var oreTxtF=((document.getElementById('fgO_'+i)||{}).value||'').trim(), oreMinF=oreTxtF?hmToMin(oreTxtF):null;
+      if(oreTxtF && (oreMinF===null || oreMinF<=0 || oreMinF>12*60)){ errori.push(v.nome+' (ore del permesso non valide)'); return; }
+      if(TETTI_PERMESSI[ass]){
+        // permesso orario (visita medica / assemblea): ore obbligatorie, orari facoltativi (il resto della giornata e' servizio)
+        if(oreMinF===null){ errori.push(v.nome+' (scrivi le ore del permesso, es. 3:00)'); return; }
+        var msgT=erroreTetto(v.nome, ass, oreMinF, gIt); if(msgT){ errori.push(v.nome+' - '+msgT); return; }
+        assenze.push({nome:v.nome, tipo:ass, ore:minToHM(oreMinF)});
+        if(!any){ if(v.esistente) cancella.push(key); return; }
+        // ha anche gli orari: salva anche la presenza (sotto)
+      } else {
+        if(any){ errori.push(v.nome+' (assenza e orari insieme)'); return; }
+        assenze.push({nome:v.nome, tipo:ass, ore:(ass===TIPO_ORE_ECC && oreMinF)?minToHM(oreMinF):undefined}); if(v.esistente) cancella.push(key); return;
+      }
     }
     if(!any){ if(v.esistente) cancella.push(key); return; }
     var parti=[];
@@ -1380,7 +1399,7 @@ async function salvaFoglioGiorno(avanti){
     var patch=Object.assign({}, scrivi); cancella.forEach(function(k){ patch[k]=null; });
     if(Object.keys(patch).length){ await fetchWithFallback("/presenze_manuali.json",{method:"PATCH", body:JSON.stringify(patch), headers:JSON_H}); }
     var base=Date.now();
-    assenze.forEach(function(a,k){ var gg={nome:a.nome, data:gIt, tipo:a.tipo, timestamp:base+k}; giustificativiSalvati.push(gg); postaGiust(gg); });
+    assenze.forEach(function(a,k){ var gg={nome:a.nome, data:gIt, tipo:a.tipo, timestamp:base+k}; if(a.ore) gg.ore=a.ore; giustificativiSalvati.push(gg); postaGiust(gg); });
     if(assenze.length) salvaGiustLocali();
     await caricaPresenzeManuali();
     try{ var ris=document.getElementById('risultatoResoconto'); if(ris && ris.innerHTML) generaResocontoInterno(); }catch(e){}
@@ -1525,6 +1544,139 @@ async function eliminaVariazioni(chiaviTxt){
     variazioniOrario=variazioniOrario.filter(function(v){ return ks.indexOf(v._k)<0; }); _varIdx=null; salvaVarLocali(); renderVariazioni();
     try{ var ris=document.getElementById('risultatoResoconto'); if(ris && ris.innerHTML) generaResocontoInterno(); }catch(e){}
   }catch(e){ alert('Errore: non riesco a eliminare. Riprova.'); }
+}
+
+// ===== STAMPA REGISTRO: presenze e/o assenze, periodo a scelta =====
+function coppieGiorno(tg){
+  var evs=tg.filter(function(x){ return x.tipo==='ENTRATA' || x.tipo==='USCITA'; })
+    .map(function(x){ return {tipo:x.tipo, m:timeToMinutes(x.ora), ora:String(x.ora).slice(0,5)}; }).sort(function(a,b){ return a.m-b.m; });
+  var pairs=[], aperta=null;
+  evs.forEach(function(e){
+    if(e.tipo==='ENTRATA'){ if(aperta===null) aperta=e; }
+    else if(aperta!==null){ if(e.m>aperta.m) pairs.push([aperta,e]); aperta=null; }
+  });
+  return {pairs:pairs, aperta:aperta};
+}
+function datiGiornoRegistro(a, d, conteggiate){
+  var slots=slotsPerData(a,d), minPrev=0; slots.forEach(function(sl){ minPrev+=timeToMinutes(sl.uscita)-timeToMinutes(sl.entrata); });
+  var gLoc=d.toLocaleDateString('it-IT'), gNorm=normData(gLoc), iso=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+  var tg=conteggiate.filter(function(t){ return t.nome===a.nome && normData(t.data)===gNorm; });
+  var plesso=null, nota='', manuale=false;
+  if(tg.length){ plesso=tg[0].plesso; tg.forEach(function(t){ if(t.nota) nota=t.nota; }); }
+  else {
+    var pm=presenzeManuali.find(function(m){ return m.nome===a.nome && m.giorno===iso; });
+    if(pm){
+      manuale=true; plesso=pm.plesso||null; nota=pm.nota||'';
+      (pm.parti && pm.parti.length>1 ? pm.parti : [{e:pm.entrata,u:pm.uscita}]).forEach(function(pt){ tg.push({tipo:'ENTRATA', ora:pt.e+':00'}); tg.push({tipo:'USCITA', ora:pt.u+':00'}); });
+    }
+  }
+  var cp=tg.length ? coppieGiorno(tg) : {pairs:[], aperta:null};
+  var minLav=null;
+  if(cp.pairs.length){
+    if(slots.length){ var calc=calcolaGiornata(tg, slots, minPrev); minLav=calc ? calc.min : null; }
+    if(minLav===null) minLav=cp.pairs.reduce(function(t,p){ return t+(p[1].m-p[0].m); },0);
+  }
+  var permMin=permessoOrarioMin(a.nome,gLoc);
+  var giust=giustificativiSalvati.find(function(g){ return g.nome===a.nome && normData(g.data)===gNorm; });
+  return {data:d, slots:slots, minPrev:minPrev, coppie:cp, minLav:minLav, permMin:permMin, giust:giust, plesso:plesso, nota:nota, manuale:manuale, haPresenza:(cp.pairs.length>0 || !!cp.aperta)};
+}
+function apriRegistroStampa(){
+  var modal=document.getElementById('modalRegistro');
+  if(!modal){
+    modal=document.createElement('div'); modal.id='modalRegistro';
+    modal.style='position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:10005; display:flex; align-items:center; justify-content:center; padding:10px; box-sizing:border-box';
+    document.body.appendChild(modal);
+  }
+  modal.style.display='flex';
+  var o=new Date(), pad=function(n){ return ('0'+n).slice(-2); };
+  var oggi=o.getFullYear()+'-'+pad(o.getMonth()+1)+'-'+pad(o.getDate()), primo=o.getFullYear()+'-'+pad(o.getMonth()+1)+'-01';
+  var plessiU=[]; anagrafiche.forEach(function(a){ if(a.plesso && plessiU.indexOf(a.plesso)<0) plessiU.push(a.plesso); }); plessiU.sort();
+  var optD='<option value="TUTTI">Tutti i dipendenti</option>'+plessiU.map(function(x){ return '<option value="P:'+esc(x)+'">Tutti di '+esc(x)+'</option>'; }).join('')+anagrafiche.map(function(a){ return a.nome; }).sort().map(function(n){ return '<option value="E:'+esc(n)+'">'+esc(n)+'</option>'; }).join('');
+  var inp='width:100%; padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; box-sizing:border-box';
+  modal.innerHTML='<div style="background:white; border-radius:14px; padding:14px; width:100%; max-width:480px; max-height:94vh; overflow:auto; border:2.5px solid #0369a1">'
+    +'<div style="display:flex; justify-content:space-between; align-items:center"><h3 style="margin:0; color:#0369a1; font-size:16px">🖨️ Stampa registro</h3>'
+    +'<button onclick="chiudiRegistroStampa()" style="background:#64748b; color:white; border:0; border-radius:50%; width:28px; height:28px; font-weight:800; cursor:pointer">✕</button></div>'
+    +'<label style="font-size:12px; font-weight:700; display:block; margin-top:10px">Per chi:</label><select id="regDip" style="'+inp+'">'+optD+'</select>'
+    +'<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px"><div><label style="font-size:12px; font-weight:700">Dal giorno:</label><input type="date" id="regDal" value="'+primo+'" style="'+inp+'"></div>'
+    +'<div><label style="font-size:12px; font-weight:700">Al giorno:</label><input type="date" id="regAl" value="'+oggi+'" style="'+inp+'"></div></div>'
+    +'<div style="margin-top:10px; font-size:12px; font-weight:700">Cosa stampare:</div>'
+    +'<label style="display:flex; gap:8px; align-items:center; font-size:14px; margin-top:4px; cursor:pointer"><input type="checkbox" id="regPres" checked style="width:20px; height:20px"> ✅ Registro presenze (orari e ore lavorate)</label>'
+    +'<label style="display:flex; gap:8px; align-items:center; font-size:14px; margin-top:4px; cursor:pointer"><input type="checkbox" id="regAss" checked style="width:20px; height:20px"> 📝 Assenze (ferie, malattia, permessi...)</label>'
+    +'<div style="font-size:11px; color:#64748b; margin-top:6px">Con tutte e due spuntate vedi tutti i giorni di servizio, anche quelli senza nessuna registrazione. Un dipendente per pagina.</div>'
+    +'<button onclick="stampaRegistro()" style="margin-top:12px; width:100%; background:#0369a1; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">🖨️ Anteprima e stampa</button></div>';
+}
+function chiudiRegistroStampa(){ var m=document.getElementById('modalRegistro'); if(m) m.style.display='none'; }
+
+function stampaRegistro(){
+  var sel=document.getElementById('regDip').value, dal=document.getElementById('regDal').value, al=document.getElementById('regAl').value;
+  var inclPres=document.getElementById('regPres').checked, inclAss=document.getElementById('regAss').checked;
+  if(!dal || !al){ alert('Scegli le date Dal / Al.'); return; }
+  if(dal>al){ alert('La data "Dal" è dopo la data "Al".'); return; }
+  if(!inclPres && !inclAss){ alert('Spunta almeno una voce: presenze e/o assenze.'); return; }
+  var persone=anagrafiche.filter(function(a){ return sel==='TUTTI' || (sel.indexOf('P:')===0 ? a.plesso===sel.slice(2) : a.nome===sel.slice(2)); }).sort(function(a,b){ return a.nome<b.nome?-1:1; });
+  var a1=dal.split('-'), a2=al.split('-'), inizio=new Date(+a1[0],+a1[1]-1,+a1[2]), fine=new Date(+a2[0],+a2[1]-1,+a2[2]);
+  var conteggiate=timbratureConteggiate();
+  var giorniN=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+  var th='border:1px solid #94a3b8; padding:4px; background:#e2e8f0; text-align:left; font-size:11px', td='border:1px solid #94a3b8; padding:4px; font-size:11px; vertical-align:top';
+  var blocchi=[];
+  persone.forEach(function(a){
+    var righe='', totMin=0, nPres=0, ass={}, nRighe=0;
+    var cur=new Date(inizio.getFullYear(),inizio.getMonth(),inizio.getDate());
+    while(cur<=fine){
+      var d=datiGiornoRegistro(a,cur,conteggiate), g=d.giust;
+      var inServ = d.slots.length>0 && inServizio(a,cur);
+      var mostraPres = inclPres && d.haPresenza, mostraAss = inclAss && !!g;
+      var vuoto = !d.haPresenza && !g && inServ && inclPres && inclAss;
+      if(mostraPres || mostraAss || vuoto){
+        var orario='', ore='', note=[];
+        if(d.haPresenza && inclPres){
+          orario=d.coppie.pairs.map(function(p){ return p[0].ora+' - '+p[1].ora; }).join(' / ');
+          if(d.coppie.aperta){ orario+=(orario?' / ':'')+d.coppie.aperta.ora+' - ?'; note.push('uscita mancante'); }
+          if(d.minLav!==null){ var tot=d.minLav+d.permMin; ore=minToHM(tot); totMin+=tot; }
+          nPres++;
+          if(d.plesso && d.plesso!==a.plesso) note.push('@ '+d.plesso);
+          if(d.manuale) note.push('inserita a mano');
+          if(d.nota) note.push(d.nota);
+        }
+        if(g){
+          var det=tipoConAltro(g)+(g.ore?' ('+g.ore+')':'')+(dettaglio104(g)?' - '+dettaglio104(g):'');
+          if(!d.haPresenza && TETTI_PERMESSI[g.tipo]){
+            var pm=hmToMin(g.ore)||0, resto=Math.max(0,d.minPrev-pm);
+            det+=' + servizio '+minToHM(resto); if(inclPres){ ore=minToHM(d.minPrev); totMin+=d.minPrev; nPres++; }
+          }
+          if(inclAss){ note.push(det); ass[tipoConAltro(g)]=(ass[tipoConAltro(g)]||0)+1; }
+        }
+        if(vuoto) note.push('— nessuna registrazione —');
+        righe+='<tr><td style="'+td+'">'+esc(fmtDataIt(cur.getTime()))+'</td><td style="'+td+'">'+giorniN[cur.getDay()]+'</td><td style="'+td+'">'+esc(orario)+'</td><td style="'+td+'; text-align:right">'+esc(ore)+'</td><td style="'+td+'">'+esc(note.join(' · '))+'</td></tr>';
+        nRighe++;
+      }
+      cur.setDate(cur.getDate()+1);
+    }
+    if(!nRighe) return;
+    var riep=[];
+    if(inclPres) riep.push('<b>Giorni di presenza: '+nPres+'</b> &nbsp;|&nbsp; <b>Ore totali: '+minToHM(totMin)+'</b>');
+    if(inclAss && Object.keys(ass).length) riep.push('<b>Assenze:</b> '+Object.keys(ass).map(function(k){ return esc(k)+': '+ass[k]+' gg'; }).join(' &nbsp;|&nbsp; '));
+    blocchi.push('<div style="page-break-after:always; margin-bottom:18px">'
+      +'<div style="font-size:15px; font-weight:800">'+esc(a.nome)+'</div>'
+      +'<div style="font-size:11px; color:#475569; margin-bottom:6px">'+esc(a.qualifica||'')+(a.plesso?' - '+esc(a.plesso):'')+(a.nomina?' - '+esc(a.nomina):'')+'</div>'
+      +'<table style="width:100%; border-collapse:collapse"><tr><th style="'+th+'; width:15%">Data</th><th style="'+th+'; width:8%">Giorno</th><th style="'+th+'; width:25%">Orario</th><th style="'+th+'; width:10%">Ore</th><th style="'+th+'">Note / Assenza</th></tr>'+righe+'</table>'
+      +'<div style="font-size:12px; margin-top:6px">'+riep.join('<br>')+'</div></div>');
+  });
+  var titolo='Registro '+(inclPres&&inclAss?'presenze e assenze':(inclPres?'presenze':'assenze'));
+  var html='<div class="no-print" style="display:flex; gap:8px; justify-content:flex-end; margin-bottom:12px">'
+    +'<button onclick="window.print()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:10px 16px; font-weight:800; cursor:pointer">🖨️ Stampa</button>'
+    +'<button onclick="chiudiStampaAssenze()" style="background:#64748b; color:white; border:0; border-radius:8px; padding:10px 16px; font-weight:800; cursor:pointer">Chiudi</button></div>'
+    +'<h2 style="margin:0 0 4px 0; font-size:18px">IC Frosinone 2 - '+titolo+'</h2>'
+    +'<div style="font-size:12px; margin-bottom:14px">Periodo: dal '+fmtDataIt(inizio.getTime())+' al '+fmtDataIt(fine.getTime())+' &nbsp;|&nbsp; Stampato il '+fmtDataIt(Date.now())+'</div>'
+    +(blocchi.length ? blocchi.join('') : '<div style="padding:20px; text-align:center; color:#64748b">Nessuna registrazione nel periodo scelto.</div>');
+  var area=document.getElementById('areaStampaAss');
+  if(!area){
+    area=document.createElement('div'); area.id='areaStampaAss';
+    area.style='position:fixed; top:0; left:0; width:100%; height:100%; background:white; z-index:100000; overflow:auto; padding:16px; box-sizing:border-box; color:#0f172a';
+    document.body.appendChild(area);
+  }
+  area.innerHTML=html; area.style.display='block';
+  document.body.classList.add('stampa-ass');
 }
 
 function richiediPresenzeManuali(){
@@ -2836,6 +2988,7 @@ function generaResocontoDareAvere(){
     htmlModal+='<button onclick="richiediStraordinari()" style="width:100%; margin-top:8px; background:#16a34a; color:white; border:0; padding:12px; border-radius:8px; font-weight:800; cursor:pointer">💶 Straordinario a pagamento (PIN)</button>';
     htmlModal+='<button onclick="richiediFoglioGiorno()" style="width:100%; margin-top:8px; background:#0d9488; color:white; border:0; padding:12px; border-radius:8px; font-weight:800; cursor:pointer">🗓️ Presenze del giorno (inserisci per data)</button>';
     htmlModal+='<button onclick="richiediVariazioniOrario()" style="width:100%; margin-top:8px; background:#7c3aed; color:white; border:0; padding:12px; border-radius:8px; font-weight:800; cursor:pointer">🕒 Cambia l\'orario di un giorno (PIN)</button>';
+    htmlModal+='<button onclick="apriRegistroStampa()" style="width:100%; margin-top:8px; background:#0369a1; color:white; border:0; padding:12px; border-radius:8px; font-weight:800; cursor:pointer">🖨️ Stampa registro presenze / assenze (periodo a scelta)</button>';
     htmlModal+='<button onclick="richiediPresenzeManuali()" style="width:100%; margin-top:8px; background:#0d9488; color:white; border:0; padding:12px; border-radius:8px; font-weight:800; cursor:pointer">✍️ Inserisci presenze manuali (PIN)</button>';
     htmlModal+='<button onclick="apriCancellaTimbrature()" style="width:100%; margin-top:8px; background:#dc2626; color:white; border:0; padding:12px; border-radius:8px; font-weight:800; cursor:pointer">🗑️ Cancella timbrature (tutte o a scelta)</button>';
 
@@ -2980,6 +3133,11 @@ function generaResocontoInterno(){
           coloreDiff = '#8b5cf6';
           if(giustificato.tipo === 'Permesso Orario da recuperare'){
             statoStr = '⏳ PERMESSO DA RECUPERARE (In attesa)';
+          } else if(TETTI_PERMESSI[giustificato.tipo]){
+            var pMin = permessoOrarioMin(nome, dataStrFormatted) || (hmToMin(giustificato.ore) || 0);
+            var resto = Math.max(0, minPrevisti - pMin);
+            coloreDiff = '#16a34a';
+            statoStr = (giustificato.tipo.indexOf('assemblea')>=0 ? '🏛️ ' : '🩺 ') + giustificato.tipo.toUpperCase() + ' ' + minToHM(pMin) + ' + servizio ' + minToHM(resto) + ' (giornata completa)';
           } else {
             statoStr = '📝 ' + giustificato.tipo.toUpperCase() + (giustificato.altro ? ' (' + giustificato.altro + ')' : '');
           }
