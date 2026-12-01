@@ -132,6 +132,7 @@ body{font-family:system-ui; background:#eef2f7; margin:0; padding:8px}
 <select id="dipendente" class="select-big" style="margin-top:6px" onchange="onDipendenteSelezionato()"><option>⏳ Caricamento...</option></select>
 <div id="orarioGiornoBox" style="background:#e0f2fe; border:2px solid #0ea5e9; border-radius:8px; padding:8px; margin:6px 0; font-size:13px; text-align:center; font-weight:700">Oggi: --</div>
 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px">
+<div id="statoTimbratura" style="font-size:12px; text-align:center; color:#334155; margin:4px 0 6px 0"></div>
 <button class="btn btn-entrata" id="btnEntrata" onclick="timbra('ENTRATA')">🟢 ENTRATA</button>
 <button class="btn btn-uscita" id="btnUscita" onclick="timbra('USCITA')">🔴 USCITA</button>
 </div>
@@ -439,6 +440,7 @@ function erroreTetto(nome, tipo, minRichiesti, dataIt){
   if(usate+minRichiesti>t.max) return 'limite superato per '+t.nome+' ('+minToHM(t.max)+' ore/anno): già usate '+minToHM(usate)+', residuo '+minToHM(Math.max(0,t.max-usate));
   return '';
 }
+const TIPI_PARZIALI=['Permesso Orario da recuperare','Permesso Motivi personali e/o familiari','Visita Specialistica']; // si possono combinare con gli orari di presenza
 const TIPI_ORARI=['Permesso Orario da recuperare','Permesso Motivi personali e/o familiari','Visita Specialistica','Permesso orario visita medica','Permesso orario assemblea sindacale','Riposo compensativo (ore eccedenti)'];
 function annoScolasticoDi(d){ return d.getMonth()>=8 ? d.getFullYear() : d.getFullYear()-1; }
 function etichettaAnnoScol(anno){ return anno+'/'+String(anno+1).slice(-2); }
@@ -665,13 +667,29 @@ async function avviaScanner(){
 }
 
 // Se l'ultima timbratura di oggi e' ENTRATA, la successiva e' USCITA (e viceversa)
-function tipoSuccessivo(nome){
+function ultimaTimbraturaOggi(nome){
   var inizio=new Date(); inizio.setHours(0,0,0,0); var ms0=inizio.getTime();
   var ultimo=null;
   timbratureSalvate.concat(timbratureNoGps).forEach(function(t){
     if(t.nome===nome && (t.timestamp||0)>=ms0 && (!ultimo || t.timestamp>ultimo.timestamp)) ultimo=t;
   });
+  return ultimo;
+}
+// Se l'ultima timbratura di oggi e' ENTRATA, la successiva e' USCITA (e viceversa)
+function tipoSuccessivo(nome){
+  var ultimo=ultimaTimbraturaOggi(nome);
   return (ultimo && ultimo.tipo==='ENTRATA') ? 'USCITA' : 'ENTRATA';
+}
+// suggerimento sotto i pulsanti: cosa si puo timbrare adesso
+function aggiornaStatoTimbratura(){
+  var box=document.getElementById('statoTimbratura'); if(!box) return;
+  var sel=document.getElementById('dipendente'); var nome=sel ? sel.value : '';
+  var bE=document.getElementById('btnEntrata'), bU=document.getElementById('btnUscita');
+  if(!nome){ box.innerHTML=''; return; }
+  var ult=ultimaTimbraturaOggi(nome), atteso=(ult && ult.tipo==='ENTRATA') ? 'USCITA' : 'ENTRATA';
+  box.innerHTML = ult ? ('Ultima timbratura di oggi: <b>'+ult.tipo+' '+String(ult.ora||'').slice(0,5)+'</b> → ora puoi timbrare <b>'+atteso+'</b>') : 'Oggi non hai ancora timbrato → puoi timbrare <b>ENTRATA</b>';
+  if(bE) bE.style.opacity = atteso==='ENTRATA' ? '1' : '0.4';
+  if(bU) bU.style.opacity = atteso==='USCITA' ? '1' : '0.4';
 }
 
 function eseguiTimbraturaAutomaticaDaQR(nome){
@@ -679,6 +697,7 @@ function eseguiTimbraturaAutomaticaDaQR(nome){
   const a=anagrafiche.find(x=>x.nome===nome); const plesso = vicino ? vicino.n : (a ? a.plesso : 'Pietrobono');
   const tipo = tipoSuccessivo(nome);
   const t=registraTimbratura(nome, tipo, plesso);
+  try{ aggiornaStatoTimbratura(); }catch(e){}
   document.getElementById('ultimoScansionato').innerHTML=`✅ ${tipo} ${nome} @ ${plesso} ${t.ora}`;
   beep();
 }
@@ -734,9 +753,17 @@ function registraTimbratura(nome, tipo, plesso){
 function timbra(tipo){
   if(!gpsOkPerTimbrare()){ alert('⛔ GPS non agganciato o sei fuori dal plesso (150m). Usa i pulsanti "senza GPS" (registro a parte).'); return; }
   const sel=document.getElementById('dipendente'); const nome=sel.value; if(!nome){ alert('Seleziona nome!'); return; }
+  const ultima=ultimaTimbraturaOggi(nome);
+  const atteso=(ultima && ultima.tipo==='ENTRATA') ? 'USCITA' : 'ENTRATA';
+  if(tipo!==atteso){
+    if(tipo==='ENTRATA') alert('⛔ Hai già timbrato ENTRATA oggi alle '+String(ultima.ora||'').slice(0,5)+'.\n\nLa prossima timbratura deve essere USCITA.\nSe hai dimenticato di timbrare l\'uscita prima, chiedi alla segreteria.');
+    else alert('⛔ Per timbrare USCITA devi prima timbrare ENTRATA.\n\n'+(ultima ? 'Ultima timbratura di oggi: USCITA alle '+String(ultima.ora||'').slice(0,5)+'.' : 'Oggi non risulta nessuna entrata.')+'\nTimbra ENTRATA, oppure chiedi alla segreteria se hai dimenticato di timbrare.');
+    return;
+  }
   const a=anagrafiche.find(x=>x.nome===nome); const plesso = vicino ? vicino.n : (a ? a.plesso : 'Pietrobono');
   if(!confirm('⚠️ CONFERMA IL TUO NOME\n\nStai timbrando '+tipo+' per:\n\n'+nome+(a && a.qualifica ? '\n('+a.qualifica+')' : '')+'\n\nSei proprio tu? Premi OK solo se questo è il TUO nome, altrimenti Annulla e scegli quello giusto.')) return;
   const t=registraTimbratura(nome, tipo, plesso);
+  try{ aggiornaStatoTimbratura(); }catch(e){}
   document.getElementById('ultimoScansionato').innerHTML=`✅ ${tipo} ${nome} @ ${plesso} ${t.ora}`;
   beep(); alert(`✅ ${tipo} registrata: ${nome} @ ${plesso}`);
 }
@@ -825,6 +852,7 @@ async function eseguiEliminaNoGps(id){
 
 // ----- Log principale -----
 function aggiornaLog(){
+  try{ aggiornaStatoTimbratura(); }catch(e){}
   try{
     var logDiv=document.getElementById('log'); if(!logDiv) return;
     var html='';
@@ -1369,6 +1397,10 @@ async function salvaFoglioGiorno(avanti){
         assenze.push({nome:v.nome, tipo:ass, ore:minToHM(oreMinF)});
         if(!any){ if(v.esistente) cancella.push(key); return; }
         // ha anche gli orari: salva anche la presenza (sotto)
+      } else if(TIPI_PARZIALI.indexOf(ass)>=0){
+        // permesso di poche ore: si scrivono gli orari fatti, le ore del permesso si ricavano da sole
+        assenze.push({nome:v.nome, tipo:ass, ore:oreMinF?minToHM(oreMinF):undefined});
+        if(!any){ if(v.esistente) cancella.push(key); return; }
       } else {
         if(any){ errori.push(v.nome+' (assenza e orari insieme)'); return; }
         assenze.push({nome:v.nome, tipo:ass, ore:(TIPI_ORARI.indexOf(ass)>=0 && oreMinF)?minToHM(oreMinF):undefined}); if(v.esistente) cancella.push(key); return;
@@ -1641,7 +1673,7 @@ function chiudiOrePermessi(){ var m=document.getElementById('modalOrePerm'); if(
 function suggerimentoOrePermesso(g){
   var a=anagrafiche.find(function(x){ return x.nome===g.nome; }), d0=dataDaGiust(g); if(!a || !d0) return null;
   var dati=datiGiornoRegistro(a, d0, timbratureConteggiate());
-  if(g.tipo==='Permesso Orario da recuperare' && dati.haPresenza && dati.minLav!==null){ var m=dati.minPrev-dati.minLav; return m>0 ? m : null; }
+  if(TIPI_PARZIALI.indexOf(g.tipo)>=0 && dati.haPresenza && dati.minLav!==null){ var m=dati.minPrev-dati.minLav; return m>0 ? m : null; }
   return null;
 }
 function renderOrePermessi(){
@@ -1709,7 +1741,7 @@ function chiudiRegistroStampa(){ var m=document.getElementById('modalRegistro');
 // ore di un permesso orario (minuti) oppure null se non indicate
 function oreDiPermesso(g, d){
   var m=hmToMin(g.ore); if(m) return m;
-  if(g.tipo==='Permesso Orario da recuperare' && d.haPresenza && d.minLav!==null){ var mancano=d.minPrev - d.minLav; return mancano>0 ? mancano : null; }
+  if(TIPI_PARZIALI.indexOf(g.tipo)>=0 && d.haPresenza && d.minLav!==null){ var mancano=d.minPrev - d.minLav; return mancano>0 ? mancano : null; }
   if(g.tipo===TIPO_ORE_ECC && d.minPrev) return d.minPrev;
   return null;
 }
@@ -1751,7 +1783,7 @@ function stampaRegistro(){
           var det=tipoConAltro(g)+(dettaglio104(g)?' - '+dettaglio104(g):'');
           if(orario_){
             if(mp!==null){ det+=' ('+minToHM(mp)+' ore)'; permTot[g.tipo]=(permTot[g.tipo]||0)+mp; }
-            else { det+=' (ore non indicate)'; permND[g.tipo]=(permND[g.tipo]||0)+1; }
+            else { det+=(d.haPresenza ? ' (ore non indicate)' : ' (ore non indicate: inserisci gli orari della giornata in Presenze del giorno)'); permND[g.tipo]=(permND[g.tipo]||0)+1; }
             if(!(d.haPresenza && inclPres) && mp!==null) ore='perm. '+minToHM(mp);
           }
           if(!d.haPresenza && TETTI_PERMESSI[g.tipo]){
@@ -3029,6 +3061,7 @@ function salvaSchedaAnagrafica(nomeVecchio){
 }
 
 function mostraOrario(){
+  try{ aggiornaStatoTimbratura(); }catch(e){}
   var nome=document.getElementById('dipendente')?.value; 
   var box=document.getElementById('orarioGiornoBox'); 
   if(!box) return;
