@@ -321,7 +321,7 @@ PLESSI_BASE=[
  {n:'Pinocchio', lat:41.6404, lon:13.3501, cls:'pinocchio', maps:'https://maps.app.goo.gl/v2sHzUAjFGAFwMav5?g_st=ac', icon:'🥺'},
  {n:'Spinelli', lat:41.613259, lon:13.336852, cls:'spinelli', maps:'https://maps.google.com/?q=41.613259,13.336852', icon:'⭐'}
 ];
-const GEOFENCE=50; 
+const GEOFENCE=100; 
 let PLESSI=[...PLESSI_BASE];
 let customPlesso=JSON.parse(localStorage.getItem('plesso_casa_v94')||'null');
 function modoProvaAttivo(){ try{ return localStorage.getItem('modo_prova_v1')==='1'; }catch(e){ return false; } }
@@ -582,7 +582,7 @@ function aggiornaUIBlocco(){
   }
 }
 let watchId2=null, ultimoFixBuonoMs=0, precScarsa=0;
-const MAX_PREC=60; // metri: una posizione meno precisa non vale per timbrare (il recinto e' di 50 m)
+const MAX_PREC=100; // metri: una posizione meno precisa non vale per timbrare (il recinto e' di 100 m)
 
 // riceve una posizione (da GPS, o da Wi-Fi/celle quando il GPS non c'e') e decide se sei dentro un plesso
 function onPosizione(p){
