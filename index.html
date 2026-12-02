@@ -667,6 +667,15 @@ async function avviaScanner(){
 }
 
 // Se l'ultima timbratura di oggi e' ENTRATA, la successiva e' USCITA (e viceversa)
+// Non si puo timbrare prima di quest'ora
+const ORA_MIN_TIMBRATURA='07:30';
+function controlloOraMinima(){
+  var n=new Date(), m=n.getHours()*60+n.getMinutes();
+  if(m < timeToMinutes(ORA_MIN_TIMBRATURA)){
+    return 'Non si può timbrare prima delle '+ORA_MIN_TIMBRATURA+'. Ora sono le '+('0'+n.getHours()).slice(-2)+':'+('0'+n.getMinutes()).slice(-2)+'.';
+  }
+  return '';
+}
 function ultimaTimbraturaOggi(nome){
   var inizio=new Date(); inizio.setHours(0,0,0,0); var ms0=inizio.getTime();
   var ultimo=null;
@@ -686,6 +695,8 @@ function aggiornaStatoTimbratura(){
   var sel=document.getElementById('dipendente'); var nome=sel ? sel.value : '';
   var bE=document.getElementById('btnEntrata'), bU=document.getElementById('btnUscita');
   if(!nome){ box.innerHTML=''; return; }
+  var presto=controlloOraMinima();
+  if(presto){ box.innerHTML='⏰ <b>Si può timbrare dalle '+ORA_MIN_TIMBRATURA+'</b>'; if(bE) bE.style.opacity='0.4'; if(bU) bU.style.opacity='0.4'; return; }
   var ult=ultimaTimbraturaOggi(nome), atteso=(ult && ult.tipo==='ENTRATA') ? 'USCITA' : 'ENTRATA';
   box.innerHTML = ult ? ('Ultima timbratura di oggi: <b>'+ult.tipo+' '+String(ult.ora||'').slice(0,5)+'</b> → ora puoi timbrare <b>'+atteso+'</b>') : 'Oggi non hai ancora timbrato → puoi timbrare <b>ENTRATA</b>';
   if(bE) bE.style.opacity = atteso==='ENTRATA' ? '1' : '0.4';
@@ -693,6 +704,7 @@ function aggiornaStatoTimbratura(){
 }
 
 function eseguiTimbraturaAutomaticaDaQR(nome){
+  { var prestoQr=controlloOraMinima(); if(prestoQr){ alert('⏰ '+prestoQr); return; } }
   if(!gpsOkPerTimbrare()){ alert('⛔ Per timbrare devi essere dentro un plesso: attiva la posizione del telefono e tocca "Aggiorna GPS".'); return; }
   const a=anagrafiche.find(x=>x.nome===nome); const plesso = vicino ? vicino.n : (a ? a.plesso : 'Pietrobono');
   const tipo = tipoSuccessivo(nome);
@@ -753,6 +765,8 @@ function registraTimbratura(nome, tipo, plesso){
 function timbra(tipo){
   if(!gpsOkPerTimbrare()){ alert('⛔ Posizione non rilevata o sei fuori dal plesso (oltre '+GEOFENCE+' m). Attiva il GPS (o il Wi-Fi), tocca "Aggiorna GPS" e riprova. Se non riesci a timbrare, chiedi alla segreteria.'); return; }
   const sel=document.getElementById('dipendente'); const nome=sel.value; if(!nome){ alert('Seleziona nome!'); return; }
+  const presto=controlloOraMinima();
+  if(presto){ alert('⏰ '+presto); return; }
   const ultima=ultimaTimbraturaOggi(nome);
   const atteso=(ultima && ultima.tipo==='ENTRATA') ? 'USCITA' : 'ENTRATA';
   if(tipo!==atteso){
