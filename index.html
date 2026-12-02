@@ -321,7 +321,7 @@ PLESSI_BASE=[
  {n:'Pinocchio', lat:41.6404, lon:13.3501, cls:'pinocchio', maps:'https://maps.app.goo.gl/v2sHzUAjFGAFwMav5?g_st=ac', icon:'🥺'},
  {n:'Spinelli', lat:41.613259, lon:13.336852, cls:'spinelli', maps:'https://maps.google.com/?q=41.613259,13.336852', icon:'⭐'}
 ];
-const GEOFENCE=150; 
+const GEOFENCE=50; 
 let PLESSI=[...PLESSI_BASE];
 let customPlesso=JSON.parse(localStorage.getItem('plesso_casa_v94')||'null');
 function modoProvaAttivo(){ try{ return localStorage.getItem('modo_prova_v1')==='1'; }catch(e){ return false; } }
@@ -576,13 +576,13 @@ function aggiornaUIBlocco(){
       if(btnE) btnE.disabled=true; if(btnU) btnU.disabled=true;
       blocco.style.display='block'; ok.style.display='none'; badge.textContent='GPS FUORI'; badge.style.background='#ef4444';
       blocco.innerHTML = precScarsa ? ('⛔ Posizione poco precisa (±'+precScarsa+' m): avvicinati a una finestra o attiva il GPS e tocca "Aggiorna GPS"')
-        : (!last ? '⛔ Posizione non rilevata: attiva il GPS (o il Wi-Fi) del telefono e tocca "Aggiorna GPS"' : '⛔ Non risulti dentro un plesso: puoi timbrare solo entro 150 m da una sede');
+        : (!last ? '⛔ Posizione non rilevata: attiva il GPS (o il Wi-Fi) del telefono e tocca "Aggiorna GPS"' : '⛔ Non risulti dentro un plesso: puoi timbrare solo entro '+GEOFENCE+' m da una sede');
       if(noGps) noGps.style.display='none';
     }
   }
 }
 let watchId2=null, ultimoFixBuonoMs=0, precScarsa=0;
-const MAX_PREC=200; // metri: una posizione meno precisa non vale per timbrare
+const MAX_PREC=60; // metri: una posizione meno precisa non vale per timbrare (il recinto e' di 50 m)
 
 // riceve una posizione (da GPS, o da Wi-Fi/celle quando il GPS non c'e') e decide se sei dentro un plesso
 function onPosizione(p){
@@ -659,7 +659,7 @@ async function avviaScanner(){
     if(dentro){
       eseguiTimbraturaAutomaticaDaQR(nomeTrovato);
     } else {
-      alert("⚠️ QR scansionato ma sei FUORI dal plesso (GPS > 150m)!");
+      alert("⚠️ QR scansionato ma sei FUORI dal plesso (GPS > "+GEOFENCE+" m)!");
     }
     
     setTimeout(()=>{ fermaScanner(); }, 1000);
@@ -751,7 +751,7 @@ function registraTimbratura(nome, tipo, plesso){
 }
 
 function timbra(tipo){
-  if(!gpsOkPerTimbrare()){ alert('⛔ GPS non agganciato o sei fuori dal plesso (150m). Usa i pulsanti "senza GPS" (registro a parte).'); return; }
+  if(!gpsOkPerTimbrare()){ alert('⛔ Posizione non rilevata o sei fuori dal plesso (oltre '+GEOFENCE+' m). Attiva il GPS (o il Wi-Fi), tocca "Aggiorna GPS" e riprova. Se non riesci a timbrare, chiedi alla segreteria.'); return; }
   const sel=document.getElementById('dipendente'); const nome=sel.value; if(!nome){ alert('Seleziona nome!'); return; }
   const ultima=ultimaTimbraturaOggi(nome);
   const atteso=(ultima && ultima.tipo==='ENTRATA') ? 'USCITA' : 'ENTRATA';
