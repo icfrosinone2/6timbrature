@@ -668,7 +668,7 @@ async function avviaScanner(){
 
 // Se l'ultima timbratura di oggi e' ENTRATA, la successiva e' USCITA (e viceversa)
 // Non si puo timbrare prima di quest'ora
-const ORA_MIN_TIMBRATURA='07:30';
+const ORA_MIN_TIMBRATURA='07:25';
 function controlloOraMinima(){
   var n=new Date(), m=n.getHours()*60+n.getMinutes();
   if(m < timeToMinutes(ORA_MIN_TIMBRATURA)){
