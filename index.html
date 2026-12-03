@@ -177,6 +177,7 @@ body{font-family:system-ui; background:#eef2f7; margin:0; padding:8px}
 <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px">
   <button onclick="apriModalNuovoDipendente()" style="background:#16a34a; color:white; border:0; border-radius:8px; padding:8px 12px; font-weight:800; font-size:12px">➕ Aggiungi Nuovo Dipendente</button>
   <button onclick="apriGestioneGiustificativi()" style="background:#8b5cf6; color:white; border:0; border-radius:8px; padding:8px 12px; font-weight:800; font-size:12px">📝 Gestisci Giustificativi Assenze</button>
+  <button onclick="apriRaggiPlessi()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:8px 12px; font-weight:800; font-size:12px">📍 Raggio dei plessi</button>
   <button onclick="apriCambiaPin()" style="background:#f59e0b; color:white; border:0; border-radius:8px; padding:8px 12px; font-weight:800; font-size:12px">🔑 Cambia PIN amministratore</button>
 </div>
 <div id="tabellaOrari" style="margin-top:8px"></div>
@@ -315,13 +316,20 @@ const LISTA_COMPLETA_DIPENDENTI_V59 = [
 
 PLESSI_BASE=[
  {n:'Pietrobono', lat:41.626603, lon:13.331938, cls:'pietrobono', maps:'https://maps.google.com/?q=41.626603,13.331938', icon:'🏫'},
- {n:'Rinascita', lat:41.639722, lon:13.3425, cls:'rinascita', maps:'https://maps.app.goo.gl/x26Tji7C34tJxsu77', icon:'🌱'},
+ {n:'Rinascita', lat:41.639722, lon:13.3425, cls:'rinascita', maps:'https://maps.app.goo.gl/x26Tji7C34tJxsu77', icon:'🌱', raggio:150},
  {n:'XXIII', lat:41.623487, lon:13.323672, cls:'xxiii', maps:'https://maps.google.com/?q=41.623487,13.323672', icon:'📚'},
  {n:'Verdi', lat:41.622454, lon:13.334451, cls:'verdi', maps:'https://maps.google.com/?q=41.622454,13.334451', icon:'🎵'},
  {n:'Pinocchio', lat:41.6404, lon:13.3501, cls:'pinocchio', maps:'https://maps.app.goo.gl/v2sHzUAjFGAFwMav5?g_st=ac', icon:'🥺'},
  {n:'Spinelli', lat:41.613259, lon:13.336852, cls:'spinelli', maps:'https://maps.google.com/?q=41.613259,13.336852', icon:'⭐'}
 ];
-const GEOFENCE=100; 
+const GEOFENCE=100;   // raggio standard in metri
+let raggiPlessi={}; try{ raggiPlessi=JSON.parse(localStorage.getItem('raggi_plessi_v1')||'{}')||{}; }catch(e){ raggiPlessi={}; }
+function raggioPlesso(pl){ return raggiPlessi[pl.n] || pl.raggio || GEOFENCE; }
+function testoRaggio(){
+  var eccezioni=PLESSI_BASE.filter(function(pl){ return raggioPlesso(pl)!==GEOFENCE; }).map(function(pl){ return pl.n+' '+raggioPlesso(pl)+' m'; });
+  return GEOFENCE+' m'+(eccezioni.length ? ' ('+eccezioni.join(', ')+')' : '');
+}
+ 
 let PLESSI=[...PLESSI_BASE];
 let customPlesso=JSON.parse(localStorage.getItem('plesso_casa_v94')||'null');
 function modoProvaAttivo(){ try{ return localStorage.getItem('modo_prova_v1')==='1'; }catch(e){ return false; } }
@@ -576,7 +584,7 @@ function aggiornaUIBlocco(){
       if(btnE) btnE.disabled=true; if(btnU) btnU.disabled=true;
       blocco.style.display='block'; ok.style.display='none'; badge.textContent='GPS FUORI'; badge.style.background='#ef4444';
       blocco.innerHTML = precScarsa ? ('⛔ Posizione poco precisa (±'+precScarsa+' m): avvicinati a una finestra o attiva il GPS e tocca "Aggiorna GPS"')
-        : (!last ? '⛔ Posizione non rilevata: attiva il GPS (o il Wi-Fi) del telefono e tocca "Aggiorna GPS"' : '⛔ Non risulti dentro un plesso: puoi timbrare solo entro '+GEOFENCE+' m da una sede');
+        : (!last ? '⛔ Posizione non rilevata: attiva il GPS (o il Wi-Fi) del telefono e tocca "Aggiorna GPS"' : '⛔ Non risulti dentro un plesso: puoi timbrare solo vicino a un plesso: '+testoRaggio());
       if(noGps) noGps.style.display='none';
     }
   }
@@ -596,13 +604,14 @@ function onPosizione(p){
   }
   precScarsa=0; ultimoFixBuonoMs=Date.now();
   last=p; const lat=p.coords.latitude, lon=p.coords.longitude;
-  let min=1e9,best=null,chips='';
+  let min=1e9,best=null,chips='', dentroPl=null, dentroD=1e9;
   PLESSI.forEach(pl=>{
-    const d=dist(lat,lon,pl.lat,pl.lon); const ok=d<=GEOFENCE;
+    const d=dist(lat,lon,pl.lat,pl.lon); const ok=d<=raggioPlesso(pl);
     chips+=`<span class=chip-dist style="${ok?'background:#d1fae5; border-color:#16a34a':''}">${pl.n} ${Math.round(d)}m ${ok?'✅':'⛔'}</span>`;
     if(d<min){min=d; best=pl;}
+    if(ok && d<dentroD){ dentroD=d; dentroPl=pl; }
   });
-  vicino=best; dentro=min<=GEOFENCE; if(dentro) lastDentroTime=Date.now();
+  vicino=dentroPl||best; dentro=!!dentroPl; if(dentro) lastDentroTime=Date.now();
   document.getElementById('listaDistanze').innerHTML=chips;
   document.getElementById('coordBox').innerHTML=`${lat.toFixed(5)}, ${lon.toFixed(5)} | posizione attiva (±${Math.round(acc)} m)`;
   aggiornaUIBlocco();
@@ -659,7 +668,7 @@ async function avviaScanner(){
     if(dentro){
       eseguiTimbraturaAutomaticaDaQR(nomeTrovato);
     } else {
-      alert("⚠️ QR scansionato ma sei FUORI dal plesso (GPS > "+GEOFENCE+" m)!");
+      alert("⚠️ QR scansionato ma sei FUORI dal plesso (raggio: "+testoRaggio()+")!");
     }
     
     setTimeout(()=>{ fermaScanner(); }, 1000);
@@ -763,7 +772,7 @@ function registraTimbratura(nome, tipo, plesso){
 }
 
 function timbra(tipo){
-  if(!gpsOkPerTimbrare()){ alert('⛔ Posizione non rilevata o sei fuori dal plesso (oltre '+GEOFENCE+' m). Attiva il GPS (o il Wi-Fi), tocca "Aggiorna GPS" e riprova. Se non riesci a timbrare, chiedi alla segreteria.'); return; }
+  if(!gpsOkPerTimbrare()){ alert('⛔ Posizione non rilevata o sei fuori dal plesso (raggio: '+testoRaggio()+'). Attiva il GPS (o il Wi-Fi), tocca "Aggiorna GPS" e riprova. Se non riesci a timbrare, chiedi alla segreteria.'); return; }
   const sel=document.getElementById('dipendente'); const nome=sel.value; if(!nome){ alert('Seleziona nome!'); return; }
   const presto=controlloOraMinima();
   if(presto){ alert('⏰ '+presto); return; }
@@ -3778,6 +3787,50 @@ async function caricaPinAdmin(){
     if(h!==pinAdminHash){ pinAdminHash=h; try{ if(h) localStorage.setItem('pin_admin_hash_v1',h); else localStorage.removeItem('pin_admin_hash_v1'); }catch(e){} }
   }catch(e){}
 }
+// ===== RAGGIO DEI PLESSI (modificabile) =====
+async function caricaRaggi(){
+  try{
+    const r=await fetchWithFallback("/config/raggiPlessi.json"); const v=await r.json();
+    raggiPlessi=(v && typeof v==='object') ? v : {};
+    try{ localStorage.setItem('raggi_plessi_v1', JSON.stringify(raggiPlessi)); }catch(e){}
+    if(last) onPosizione(last);
+  }catch(e){}
+}
+function apriRaggiPlessi(){
+  var modal=document.getElementById('modalRaggi');
+  if(!modal){
+    modal=document.createElement('div'); modal.id='modalRaggi';
+    modal.style='position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:99998; display:flex; align-items:center; justify-content:center; padding:10px; box-sizing:border-box';
+    document.body.appendChild(modal);
+  }
+  modal.style.display='flex';
+  var righe=PLESSI_BASE.map(function(pl,i){
+    return '<div style="display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #f1f5f9"><div style="flex:1; font-size:14px"><b>'+esc(pl.n)+'</b></div><input type="number" id="rag_'+i+'" value="'+raggioPlesso(pl)+'" min="20" max="500" inputmode="numeric" style="width:80px; padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; text-align:center; font-size:15px"> <span style="font-size:12px; color:#64748b">metri</span></div>';
+  }).join('');
+  modal.innerHTML='<div style="background:white; border-radius:14px; padding:16px; width:100%; max-width:420px; max-height:94vh; overflow:auto; border:2.5px solid #0ea5e9">'
+    +'<div style="display:flex; justify-content:space-between; align-items:center"><h3 style="margin:0; color:#0369a1; font-size:16px">📍 Raggio dei plessi</h3>'
+    +'<button onclick="chiudiRaggiPlessi()" style="background:#64748b; color:white; border:0; border-radius:50%; width:28px; height:28px; font-weight:800; cursor:pointer">✕</button></div>'
+    +'<div style="font-size:11px; color:#64748b; margin:8px 0">Distanza massima dal plesso entro cui si può timbrare (da 20 a 500 metri). Vale per tutti i tablet.</div>'+righe
+    +'<button onclick="salvaRaggiPlessi()" style="margin-top:12px; width:100%; background:#0ea5e9; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">💾 Salva i raggi</button></div>';
+}
+function chiudiRaggiPlessi(){ var m=document.getElementById('modalRaggi'); if(m) m.style.display='none'; }
+async function salvaRaggiPlessi(){
+  var nuovi={}, errori=[];
+  PLESSI_BASE.forEach(function(pl,i){
+    var v=parseInt(document.getElementById('rag_'+i).value);
+    if(isNaN(v) || v<20 || v>500){ errori.push(pl.n); return; }
+    nuovi[pl.n]=v;
+  });
+  if(errori.length){ alert('Raggio non valido per: '+errori.join(', ')+'. Scrivi un numero da 20 a 500.'); return; }
+  try{
+    await fetchWithFallback("/config/raggiPlessi.json",{method:"PUT", body:JSON.stringify(nuovi), headers:JSON_H});
+    raggiPlessi=nuovi; try{ localStorage.setItem('raggi_plessi_v1', JSON.stringify(nuovi)); }catch(e){}
+    if(last) onPosizione(last);
+    chiudiRaggiPlessi();
+    alert('✅ Raggi salvati: '+testoRaggio()+'.');
+  }catch(e){ alert('Errore: raggi non salvati ('+(ultimoErroreRete||'rete')+'). Riprova.'); }
+}
+
 function apriCambiaPin(){
   var modal=document.getElementById('modalCambiaPin');
   if(!modal){
@@ -3824,7 +3877,7 @@ async function confermaPinSicuro(){
   }
 }
 
-setInterval(()=>{ caricaPresenzeManuali(); caricaStraordinari(); caricaVariazioni(); caricaPinAdmin(); }, 30000);
+setInterval(()=>{ caricaPresenzeManuali(); caricaStraordinari(); caricaVariazioni(); caricaPinAdmin(); caricaRaggi(); }, 30000);
 setInterval(()=>{ caricaCondivise(); caricaBacheca(); caricaNoGps(); caricaGiustificativi(); caricaConfig(); }, 3000);
 
 try{ applicaModoProva(); }catch(e){}
@@ -3832,7 +3885,7 @@ window.addEventListener('load', ()=>{ try{ applicaModoProva(); }catch(e){}
   renderPlessiUI();
   try{ caricaAnagraficaCloud(); }catch(e){}
   try{ aggiornaLog(); }catch(e){}
-  setTimeout(()=>{ try{ caricaPinAdmin(); caricaPresenzeManuali(); caricaStraordinari(); caricaVariazioni(); caricaConfig(); caricaCondivise(); caricaBacheca(); caricaNoGps(); caricaGiustificativi(); aggiornaLogNoGps(); }catch(e){} }, 500);
+  setTimeout(()=>{ try{ caricaPinAdmin(); caricaRaggi(); caricaPresenzeManuali(); caricaStraordinari(); caricaVariazioni(); caricaConfig(); caricaCondivise(); caricaBacheca(); caricaNoGps(); caricaGiustificativi(); aggiornaLogNoGps(); }catch(e){} }, 500);
   try{ attivaGPS(); }catch(e){}
   setTimeout(()=>{ try{ attivaGPS(); avviaWatchGPS(); }catch(e){} }, 1000);
 });
