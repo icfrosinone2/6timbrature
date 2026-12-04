@@ -583,7 +583,7 @@ function aggiornaUIBlocco(){
     } else {
       if(btnE) btnE.disabled=true; if(btnU) btnU.disabled=true;
       blocco.style.display='block'; ok.style.display='none'; badge.textContent='GPS FUORI'; badge.style.background='#ef4444';
-      blocco.innerHTML = precScarsa ? ('⛔ Posizione poco precisa (±'+precScarsa+' m): avvicinati a una finestra o attiva il GPS e tocca "Aggiorna GPS"')
+      blocco.innerHTML = precScarsa ? ('⛔ Posizione poco precisa (±'+precScarsa+' m): attiva Wi-Fi e GPS, scegli "Posizione precisa" quando il telefono lo chiede, avvicinati a una finestra e tocca "Aggiorna GPS"')
         : (!last ? '⛔ Posizione non rilevata: attiva il GPS (o il Wi-Fi) del telefono e tocca "Aggiorna GPS"' : '⛔ Non risulti dentro un plesso: puoi timbrare solo vicino a un plesso: '+testoRaggio());
       if(noGps) noGps.style.display='none';
     }
@@ -617,7 +617,7 @@ function onPosizione(p){
   aggiornaUIBlocco();
 }
 function erroreGPS(e){
-  const m=(e && e.code===1) ? '❌ Permesso posizione negato: abilitalo nelle impostazioni del browser.' : '❌ Posizione non disponibile: attiva il GPS o il Wi-Fi del telefono.';
+  const m=(e && e.code===1) ? '❌ Permesso posizione negato: abilitalo nelle impostazioni del browser.' : '❌ Posizione non disponibile: attiva la Posizione del telefono (GPS e Wi-Fi) e consenti la posizione precisa.';
   const cb=document.getElementById('coordBox'); if(cb) cb.innerHTML=m;
   aggiornaUIBlocco();
 }
