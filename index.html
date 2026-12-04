@@ -102,7 +102,7 @@ body{font-family:system-ui; background:#eef2f7; margin:0; padding:8px}
   <div><span id="badgeStato" class="badge-rosso">GPS NON ATTIVO</span></div>
 </div>
 <div style="text-align:center; margin-top:8px">
-<button onclick="attivaGPS()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:10px 18px; font-weight:800; font-size:13px">📍 Clicca Aggiorna GPS e consenti posizione</button>
+<button id="btnAggiornaGps" onclick="aggiornaGPSDaPulsante()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:10px 18px; font-weight:800; font-size:13px">📍 Clicca Aggiorna GPS e consenti posizione</button>
 </div>
 <div id="listaDistanze" style="margin-top:6px"></div>
 <div id="coordBox" style="font-size:11px; color:#334155; background:white; padding:6px; border-radius:8px; border:1px solid #e2e8f0; margin-top:6px; text-align:center">Clicca Aggiorna GPS - Serve HTTPS e permesso Posizione</div>
@@ -629,6 +629,48 @@ function attivaGPS(){
     navigator.geolocation.getCurrentPosition(ok, erroreGPS, {enableHighAccuracy:false, timeout:20000, maximumAge:0});
   }, {enableHighAccuracy:true, timeout:15000, maximumAge:0});
 }
+// Pulsante "Clicca Aggiorna GPS": mostra sempre cosa sta succedendo e spiega gli errori
+function aggiornaGPSDaPulsante(){
+  var ETICHETTA='📍 Clicca Aggiorna GPS e consenti posizione';
+  var btn=document.getElementById('btnAggiornaGps'), cb=document.getElementById('coordBox');
+  var finito=false;
+  var chiudi=function(testo, ripristina){
+    if(finito) return; finito=true;
+    if(btn){ btn.disabled=false; btn.textContent=testo||ETICHETTA; if(ripristina) setTimeout(function(){ var b=document.getElementById('btnAggiornaGps'); if(b && !b.disabled) b.textContent=ETICHETTA; }, 3500); }
+  };
+  if(!navigator.geolocation){ alert('Questo dispositivo o browser non permette di rilevare la posizione.'); return; }
+  if(btn){ btn.disabled=true; btn.textContent='⏳ Cerco la posizione...'; }
+  if(cb) cb.innerHTML='⏳ Cerco la posizione...';
+  // dopo 40 secondi sblocca comunque il pulsante
+  setTimeout(function(){ if(!finito){ chiudi(); alert('⏱️ La posizione non risponde. Controlla che Posizione e Wi-Fi siano attivi, avvicinati a una finestra e riprova.'); } }, 40000);
+  var errore=function(e){
+    var m = (e && e.code===1)
+      ? '❌ Il permesso della posizione è BLOCCATO.\n\nTocca il lucchetto accanto all\'indirizzo (oppure Impostazioni del sito) → Autorizzazioni → Posizione → CONSENTI (scegli "Posizione precisa"). Poi tocca di nuovo il pulsante.'
+      : (e && e.code===3)
+      ? '⏱️ La posizione non risponde. Avvicinati a una finestra, controlla che Posizione e Wi-Fi siano attivi e riprova.'
+      : '❌ Posizione non disponibile: attiva la Posizione del telefono (GPS e Wi-Fi) e riprova.';
+    try{ erroreGPS(e); }catch(x){}
+    chiudi();
+    alert(m);
+  };
+  var ok=function(p){
+    try{
+      onPosizione(p);
+      var poco=precScarsa;
+      chiudi(poco ? '⚠️ Posizione poco precisa: riprova' : '✅ Posizione aggiornata', true);
+      if(poco) alert('⚠️ Posizione trovata ma poco precisa (±'+poco+' m): serve entro '+MAX_PREC+' m. Avvicinati a una finestra, attiva GPS e Wi-Fi e riprova.');
+      setTimeout(function(){ try{ avviaWatchGPS(); }catch(e){} }, 800);
+    }catch(err){ chiudi(); alert('Errore nel leggere la posizione: '+(err && err.message ? err.message : err)); }
+  };
+  try{
+    navigator.geolocation.getCurrentPosition(ok, function(e1){
+      if(e1 && e1.code===1){ errore(e1); return; }
+      // il GPS non risponde: provo con la posizione da rete (Wi-Fi e celle)
+      navigator.geolocation.getCurrentPosition(ok, errore, {enableHighAccuracy:false, timeout:20000, maximumAge:0});
+    }, {enableHighAccuracy:true, timeout:15000, maximumAge:0});
+  }catch(err){ chiudi(); alert('Errore: '+(err && err.message ? err.message : err)); }
+}
+
 function avviaWatchGPS(){
   if(!navigator.geolocation) return;
   if(watchId) navigator.geolocation.clearWatch(watchId);
