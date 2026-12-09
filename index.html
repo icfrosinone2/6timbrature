@@ -147,6 +147,7 @@ body{font-family:system-ui; background:#eef2f7; margin:0; padding:8px}
 <button onclick="apriGestioneGiustificativi()" style="background:#8b5cf6; color:white; border:0; border-radius:8px; padding:10px; font-weight:800; font-size:13px; cursor:pointer">📝 Inserisci Assenza / Giustificativo</button>
 <button onclick="richiediResoconto()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:10px; font-weight:800; font-size:13px; cursor:pointer">📊 Resoconto ore</button>
 </div>
+<div style="margin-top:8px"><button onclick="richiediDashboard()" style="background:#0f766e; color:white; border:0; border-radius:8px; padding:10px; font-weight:800; font-size:13px; width:100%; cursor:pointer">📈 Dashboard (PIN)</button></div>
 </div>
 
 <div style="margin-top:10px; background:white; border:2px solid #cbd5e1; border-radius:10px; padding:10px">
@@ -3871,6 +3872,132 @@ async function salvaRaggiPlessi(){
     chiudiRaggiPlessi();
     alert('✅ Raggi salvati: '+testoRaggio()+'.');
   }catch(e){ alert('Errore: raggi non salvati ('+(ultimoErroreRete||'rete')+'). Riprova.'); }
+}
+
+// ===== DASHBOARD (situazione di oggi e cose da controllare) =====
+function richiediDashboard(){
+  apriModalPinSicuro("Dashboard", "Inserisci il PIN per aprire la dashboard:", function(){ apriDashboard(); });
+}
+function apriDashboard(){
+  var modal=document.getElementById('modalDashboard');
+  if(!modal){
+    modal=document.createElement('div'); modal.id='modalDashboard';
+    modal.style='position:fixed; top:0; left:0; width:100%; height:100%; background:#f1f5f9; z-index:10010; overflow:auto; padding:10px; box-sizing:border-box';
+    document.body.appendChild(modal);
+  }
+  modal.style.display='block';
+  var plessiU=[]; anagrafiche.forEach(function(a){ if(a.plesso && plessiU.indexOf(a.plesso)<0) plessiU.push(a.plesso); }); plessiU.sort();
+  var optP='<option value="TUTTI">Tutti i plessi</option>'+plessiU.map(function(x){ return '<option value="'+esc(x)+'">'+esc(x)+'</option>'; }).join('');
+  modal.innerHTML='<div style="max-width:900px; margin:0 auto">'
+    +'<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap"><h2 style="margin:0; color:#0f172a; font-size:20px">📊 Dashboard</h2>'
+    +'<div style="display:flex; gap:6px; align-items:center"><select id="dashPlesso" onchange="renderDashboard()" style="padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:13px">'+optP+'</select>'
+    +'<button onclick="renderDashboard()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:9px 12px; font-weight:800; cursor:pointer">🔄</button>'
+    +'<button onclick="chiudiDashboard()" style="background:#64748b; color:white; border:0; border-radius:50%; width:34px; height:34px; font-weight:800; cursor:pointer">✕</button></div></div>'
+    +'<div id="dashCorpo" style="margin-top:10px"></div></div>';
+  renderDashboard();
+}
+function chiudiDashboard(){ var m=document.getElementById('modalDashboard'); if(m) m.style.display='none'; }
+function renderDashboard(){
+  var corpo=document.getElementById('dashCorpo'); if(!corpo) return;
+  corpo.innerHTML='<div style="padding:30px; text-align:center; color:#64748b">⏳ Calcolo in corso...</div>';
+  setTimeout(function(){
+    try{ corpo.innerHTML=costruisciDashboard(); dashLetture(); }
+    catch(e){ corpo.innerHTML='<div style="padding:20px; color:#b91c1c">Errore nel calcolo della dashboard: '+esc(e && e.message ? e.message : e)+'</div>'; }
+  }, 40);
+}
+function dashLista(titolo, voci, colore, vuoto, apertoSe){
+  var corpo=voci.length ? voci.map(function(v){ return '<div style="display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid #f1f5f9; font-size:13px"><span><b>'+esc(v.nome)+'</b>'+(v.plesso?' <span style="color:#94a3b8; font-size:11px">'+esc(v.plesso)+'</span>':'')+'</span><span style="color:#475569; text-align:right">'+esc(v.nota||'')+'</span></div>'; }).join('')
+    : '<div style="color:#94a3b8; font-size:12px; padding:6px 0">'+esc(vuoto||'Nessuno')+'</div>';
+  return '<details'+(apertoSe && voci.length ? ' open' : '')+' style="background:white; border:1.5px solid '+colore+'; border-radius:10px; padding:8px 10px; margin-top:8px"><summary style="cursor:pointer; font-weight:800; font-size:14px; color:#0f172a">'+titolo+' <span style="background:'+colore+'; color:white; border-radius:999px; padding:1px 8px; font-size:12px">'+voci.length+'</span></summary>'+corpo+'</details>';
+}
+function costruisciDashboard(){
+  var plF=document.getElementById('dashPlesso') ? document.getElementById('dashPlesso').value : 'TUTTI';
+  var oggi=new Date(), gNorm=normData(oggi.toLocaleDateString('it-IT'));
+  var iso=oggi.getFullYear()+'-'+('0'+(oggi.getMonth()+1)).slice(-2)+'-'+('0'+oggi.getDate()).slice(-2);
+  var persone=anagrafiche.filter(function(a){ return plF==='TUTTI' || a.plesso===plF; });
+  var nomiSet={}; persone.forEach(function(a){ nomiSet[a.nome]=true; });
+  var G={servizio:[], finito:[], assente:[], mancano:[]}, mostraPl=(plF==='TUTTI');
+  persone.forEach(function(a){
+    var slots=slotsPerData(a,oggi), inServ=slots.length>0 && inServizio(a,oggi);
+    var ult=ultimaTimbraturaOggi(a.nome);
+    var pm=presenzeManuali.find(function(m){ return m.nome===a.nome && m.giorno===iso; });
+    var g=giustificativiSalvati.find(function(x){ return x.nome===a.nome && normData(x.data)===gNorm; });
+    var orario=slots.length ? (slots[0].entrata+'-'+slots[slots.length-1].uscita) : '';
+    var v={nome:a.nome, plesso:mostraPl?a.plesso:'', nota:''};
+    if(ult){ v.nota=ult.tipo+' '+String(ult.ora||'').slice(0,5)+((ult.plesso && ult.plesso!==a.plesso) ? ' @ '+ult.plesso : ''); (ult.tipo==='ENTRATA' ? G.servizio : G.finito).push(v); }
+    else if(pm){ v.nota='presenza manuale '+pm.entrata+'-'+pm.uscita; G.finito.push(v); }
+    else if(g && (TIPI_ORARI.indexOf(g.tipo)<0 || (g.tipo===TIPO_ORE_ECC && !g.ore))){ v.nota=tipoConAltro(g); G.assente.push(v); }
+    else if(inServ){ v.nota=(g ? tipoConAltro(g)+(g.ore?' ('+g.ore+')':'')+' · ' : '')+'orario '+orario; G.mancano.push(v); }
+  });
+  var presto=controlloOraMinima();
+  var tile=function(n,etichetta,colore){ return '<div style="background:white; border-radius:12px; padding:12px 10px; text-align:center; border-top:5px solid '+colore+'; box-shadow:0 1px 3px rgba(0,0,0,0.08)"><div style="font-size:30px; font-weight:900; color:'+colore+'">'+n+'</div><div style="font-size:12px; font-weight:700; color:#334155">'+etichetta+'</div></div>'; };
+  var h='<div style="font-size:13px; color:#475569; margin-bottom:8px">'+['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'][oggi.getDay()]+' '+fmtDataIt(oggi.getTime())+' - aggiornato alle '+('0'+oggi.getHours()).slice(-2)+':'+('0'+oggi.getMinutes()).slice(-2)+(plF!=='TUTTI' ? ' - '+esc(plF) : '')+'</div>';
+  h+='<div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px">'
+    +tile(G.servizio.length,'🟢 In servizio ora','#16a34a')+tile(G.finito.length,'🔵 Hanno finito','#0ea5e9')+tile(G.assente.length,'📝 Assenti','#7c3aed')+tile(G.mancano.length,'⏳ Non ancora timbrato','#f59e0b')+'</div>';
+  h+=dashLista('🟢 In servizio ora',G.servizio,'#16a34a','Nessuno in servizio in questo momento');
+  h+=dashLista('🔵 Hanno finito',G.finito,'#0ea5e9','Nessuno ha ancora finito');
+  h+=dashLista('📝 Assenti oggi',G.assente,'#7c3aed','Nessuna assenza registrata oggi',true);
+  h+=dashLista('⏳ Non ancora timbrato (in servizio oggi)'+(presto?' - prima delle '+ORA_MIN_TIMBRATURA+' non si può timbrare':''),G.mancano,'#f59e0b','Tutti hanno timbrato',true);
+
+  // ---- da controllare ----
+  var oggi0=new Date(oggi.getFullYear(),oggi.getMonth(),oggi.getDate()).getTime(), da=oggi0-14*86400000;
+  var perGiorno={};
+  timbratureConteggiate().forEach(function(t){
+    if(!t.timestamp || t.timestamp<da || t.timestamp>=oggi0 || !nomiSet[t.nome]) return;
+    var k=t.nome+'|'+normData(t.data); (perGiorno[k]=perGiorno[k]||[]).push(t);
+  });
+  var senzaUscita=[]; Object.keys(perGiorno).forEach(function(k){ if(coppieGiorno(perGiorno[k]).aperta){ var q=k.split('|'); senzaUscita.push({nome:q[0], plesso:'', nota:q[1], _o:parseDataIt(q[1])||0}); } });
+  senzaUscita.sort(function(a,b){ return b._o-a._o; });
+  var senzaGps=timbratureNoGps.filter(function(t){ return nomiSet[t.nome]; }).map(function(t){ return {nome:t.nome, plesso:'', nota:t.data+' '+t.tipo}; });
+  var annoC=annoScolasticoDi(oggi), limiti=[];
+  persone.forEach(function(a){ Object.keys(TETTI_PERMESSI).forEach(function(tp){
+    var u=minPermessoUsati(a.nome,tp,annoC), t=TETTI_PERMESSI[tp]; if(u>=0.8*t.max) limiti.push({nome:a.nome, plesso:'', nota:t.nome+': '+minToHM(u)+' su '+minToHM(t.max), _u:u/t.max});
+  }); });
+  limiti.sort(function(a,b){ return b._u-a._u; });
+  var banca=[]; persone.forEach(function(a){ var b=bancaOre(a,oggi); if(b.totale<0) banca.push({nome:a.nome, plesso:'', nota:segno(b.totale)+' ore', _t:b.totale}); });
+  banca.sort(function(a,b){ return a._t-b._t; });
+  h+='<h3 style="margin:16px 0 0 0; font-size:15px; color:#0f172a">⚠️ Da controllare</h3>';
+  h+=dashLista('Entrate senza uscita (ultimi 14 giorni)',senzaUscita,'#dc2626','Nessuna',true);
+  h+=dashLista('📵 Timbrature senza GPS da convalidare',senzaGps,'#b45309','Nessuna',true);
+  h+=dashLista('Permessi vicini al limite annuo (80% o più)',limiti,'#ea580c','Nessuno');
+  h+=dashLista('Banca ore in negativo',banca,'#dc2626','Nessuno');
+  h+='<div id="dashLetture" style="background:white; border:1.5px solid #f59e0b; border-radius:10px; padding:8px 10px; margin-top:8px; font-size:13px; color:#475569">📢 Ultimo avviso: ⏳ controllo chi ha letto...</div>';
+
+  // ---- questo mese, per plesso ----
+  var inizio=new Date(oggi.getFullYear(),oggi.getMonth(),1), conteggiate=timbratureConteggiate(), agg={};
+  persone.forEach(function(a){
+    var pl=a.plesso||'-'; agg[pl]=agg[pl]||{pres:0,min:0,ass:0};
+    var cur=new Date(inizio);
+    while(cur<=oggi){
+      var d=datiGiornoRegistro(a,cur,conteggiate);
+      if(d.haPresenza){ agg[pl].pres++; if(d.minLav!==null) agg[pl].min+=d.minLav+d.permMin; }
+      else if(d.giust && TIPI_ORARI.indexOf(d.giust.tipo)<0) agg[pl].ass++;
+      cur.setDate(cur.getDate()+1);
+    }
+  });
+  var th='border:1px solid #cbd5e1; padding:6px; background:#e2e8f0; text-align:left; font-size:12px', td='border:1px solid #e2e8f0; padding:6px; font-size:13px';
+  var tot={pres:0,min:0,ass:0}, righe=Object.keys(agg).sort().map(function(pl){ var r=agg[pl]; tot.pres+=r.pres; tot.min+=r.min; tot.ass+=r.ass; return '<tr><td style="'+td+'"><b>'+esc(pl)+'</b></td><td style="'+td+'; text-align:right">'+r.pres+'</td><td style="'+td+'; text-align:right">'+minToHM(r.min)+'</td><td style="'+td+'; text-align:right">'+r.ass+'</td></tr>'; }).join('');
+  h+='<h3 style="margin:16px 0 0 0; font-size:15px; color:#0f172a">📅 Questo mese ('+['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][oggi.getMonth()]+')</h3>'
+    +'<div style="overflow:auto; margin-top:6px"><table style="width:100%; border-collapse:collapse; background:white"><tr><th style="'+th+'">Plesso</th><th style="'+th+'">Giorni di presenza</th><th style="'+th+'">Ore lavorate</th><th style="'+th+'">Giorni di assenza</th></tr>'+righe
+    +'<tr style="background:#f8fafc"><td style="'+td+'"><b>Totale</b></td><td style="'+td+'; text-align:right"><b>'+tot.pres+'</b></td><td style="'+td+'; text-align:right"><b>'+minToHM(tot.min)+'</b></td><td style="'+td+'; text-align:right"><b>'+tot.ass+'</b></td></tr></table></div>'
+    +'<div style="font-size:11px; color:#94a3b8; margin-top:6px">Giorni di presenza e ore contano le timbrature e le presenze inserite a mano dall\'inizio del mese a oggi.</div>';
+  return h;
+}
+async function dashLetture(){
+  var el=document.getElementById('dashLetture'); if(!el) return;
+  var msgs=(typeof bachecaMessaggi!=='undefined' && bachecaMessaggi) ? bachecaMessaggi.slice().sort(function(a,b){ return (b.timestamp||0)-(a.timestamp||0); }) : [];
+  var m=msgs[0]; if(!m){ el.innerHTML='📢 Nessun avviso in bacheca.'; return; }
+  try{
+    var r=await fetchWithFallback("/bacheca_letture/"+m.firebaseKey+".json"); var v=await r.json();
+    var letti={}; if(v){ Object.keys(v).forEach(function(k){ if(v[k] && v[k].nome) letti[v[k].nome]=true; }); }
+    var plF=document.getElementById('dashPlesso') ? document.getElementById('dashPlesso').value : 'TUTTI';
+    var dest=destinatariDi(m);
+    var base=anagrafiche.filter(function(a){ return (plF==='TUTTI' || a.plesso===plF) && (!dest || dest.indexOf(a.nome)>=0); }).map(function(a){ return a.nome; });
+    var non=base.filter(function(n){ return !letti[n]; }).sort();
+    var fatto=base.length-non.length;
+    el.innerHTML='<b>📢 Ultimo avviso:</b> «'+esc(m.titolo||'Avviso')+'» - hanno letto <b>'+fatto+' su '+base.length+'</b>'+(m.destinatari?' ('+esc(descrizioneDestinatari(m))+')':'')
+      +(non.length ? '<details style="margin-top:4px"><summary style="cursor:pointer; color:#b45309; font-weight:700">Non hanno ancora letto ('+non.length+')</summary><div style="margin-top:4px; font-size:12px">'+non.map(esc).join(', ')+'</div></details>' : '');
+  }catch(e){ el.innerHTML='📢 Ultimo avviso: «'+esc(m.titolo||'Avviso')+'» - non riesco a controllare chi ha letto (rete).'; }
 }
 
 function apriCambiaPin(){
