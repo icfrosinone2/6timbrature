@@ -178,7 +178,7 @@ body{font-family:system-ui; background:#eef2f7; margin:0; padding:8px}
 <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px">
   <button onclick="apriModalNuovoDipendente()" style="background:#16a34a; color:white; border:0; border-radius:8px; padding:8px 12px; font-weight:800; font-size:12px">➕ Aggiungi Nuovo Dipendente</button>
   <button onclick="apriGestioneGiustificativi()" style="background:#8b5cf6; color:white; border:0; border-radius:8px; padding:8px 12px; font-weight:800; font-size:12px">📝 Gestisci Giustificativi Assenze</button>
-  <button onclick="apriRaggiPlessi()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:8px 12px; font-weight:800; font-size:12px">📍 Raggio dei plessi</button>
+  <button onclick="apriRaggiPlessi()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:8px 12px; font-weight:800; font-size:12px">📍 Plessi: raggio e posizione</button>
   <button onclick="apriCambiaPin()" style="background:#f59e0b; color:white; border:0; border-radius:8px; padding:8px 12px; font-weight:800; font-size:12px">🔑 Cambia PIN amministratore</button>
 </div>
 <div id="tabellaOrari" style="margin-top:8px"></div>
@@ -3839,6 +3839,57 @@ async function caricaRaggi(){
     if(last) onPosizione(last);
   }catch(e){}
 }
+// ===== POSIZIONE DEI PLESSI (correggibile dalla segreteria) =====
+PLESSI_BASE.forEach(function(pl){ if(pl._lat0===undefined){ pl._lat0=pl.lat; pl._lon0=pl.lon; pl._maps0=pl.maps; } });
+let posizioniPlessi={}; try{ posizioniPlessi=JSON.parse(localStorage.getItem('pos_plessi_v1')||'{}')||{}; }catch(e){ posizioniPlessi={}; }
+function applicaPosizioniPlessi(){
+  PLESSI_BASE.forEach(function(pl){
+    var o=posizioniPlessi[pl.n];
+    if(o && typeof o.lat==='number' && typeof o.lon==='number'){ pl.lat=o.lat; pl.lon=o.lon; pl.maps='https://maps.google.com/?q='+o.lat+','+o.lon; }
+    else { pl.lat=pl._lat0; pl.lon=pl._lon0; pl.maps=pl._maps0; }
+  });
+  try{ renderPlessiUI(); }catch(e){}
+  try{ if(last) onPosizione(last); }catch(e){}
+}
+async function caricaPosizioniPlessi(){
+  try{
+    const r=await fetchWithFallback("/config/posizioniPlessi.json"); const v=await r.json();
+    const nuovo=(v && typeof v==='object') ? v : {};
+    if(JSON.stringify(nuovo)!==JSON.stringify(posizioniPlessi)){
+      posizioniPlessi=nuovo; try{ localStorage.setItem('pos_plessi_v1', JSON.stringify(nuovo)); }catch(e){}
+      applicaPosizioniPlessi();
+    }
+  }catch(e){}
+}
+async function salvaPosizioniPlessiCloud(mappa){
+  if(Object.keys(mappa).length) await fetchWithFallback("/config/posizioniPlessi.json",{method:"PUT", body:JSON.stringify(mappa), headers:JSON_H});
+  else await fetchWithFallback("/config/posizioniPlessi.json",{method:"DELETE"});
+  posizioniPlessi=mappa; try{ localStorage.setItem('pos_plessi_v1', JSON.stringify(mappa)); }catch(e){}
+  applicaPosizioniPlessi();
+}
+async function impostaPosizionePlesso(i){
+  var pl=PLESSI_BASE[i];
+  if(!last){ alert('Prima rileva la tua posizione: chiudi questa finestra, tocca "Aggiorna GPS" nella pagina principale e poi riprova.'); return; }
+  var acc=Math.round(last.coords.accuracy||0), lat=last.coords.latitude, lon=last.coords.longitude;
+  var d=Math.round(dist(lat,lon,pl.lat,pl.lon));
+  if(!confirm('Impostare la posizione di '+pl.n+' sulla tua posizione attuale?\n\nPrecisione della posizione: ±'+acc+' m'+(acc>40?' (poco precisa: meglio avvicinarsi a una finestra)':'')+'\nDistanza dalla posizione salvata finora: '+d+' m\n\nFallo solo se sei dentro o vicinissimo al plesso.')) return;
+  try{
+    var nuovo=Object.assign({}, posizioniPlessi); nuovo[pl.n]={lat:+lat.toFixed(6), lon:+lon.toFixed(6)};
+    await salvaPosizioniPlessiCloud(nuovo);
+    alert('✅ Posizione di '+pl.n+' corretta. Vale per tutti i tablet entro circa 30 secondi.');
+    apriRaggiPlessi();
+  }catch(e){ alert('Errore: posizione non salvata ('+(ultimoErroreRete||'rete')+'). Riprova.'); }
+}
+async function ripristinaPosizionePlesso(i){
+  var pl=PLESSI_BASE[i];
+  if(!confirm('Tornare alla posizione originale di '+pl.n+'?')) return;
+  try{
+    var nuovo=Object.assign({}, posizioniPlessi); delete nuovo[pl.n];
+    await salvaPosizioniPlessiCloud(nuovo); apriRaggiPlessi();
+  }catch(e){ alert('Errore: non riesco a ripristinare ('+(ultimoErroreRete||'rete')+').'); }
+}
+try{ applicaPosizioniPlessi(); }catch(e){}
+
 function apriRaggiPlessi(){
   var modal=document.getElementById('modalRaggi');
   if(!modal){
@@ -3848,12 +3899,18 @@ function apriRaggiPlessi(){
   }
   modal.style.display='flex';
   var righe=PLESSI_BASE.map(function(pl,i){
-    return '<div style="display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #f1f5f9"><div style="flex:1; font-size:14px"><b>'+esc(pl.n)+'</b></div><input type="number" id="rag_'+i+'" value="'+raggioPlesso(pl)+'" min="20" max="500" inputmode="numeric" style="width:80px; padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; text-align:center; font-size:15px"> <span style="font-size:12px; color:#64748b">metri</span></div>';
+    var corretta = !!posizioniPlessi[pl.n];
+    return '<div style="padding:8px 0; border-bottom:1px solid #f1f5f9">'
+      +'<div style="display:flex; align-items:center; gap:8px"><div style="flex:1; font-size:14px"><b>'+esc(pl.n)+'</b></div><input type="number" id="rag_'+i+'" value="'+raggioPlesso(pl)+'" min="20" max="500" inputmode="numeric" style="width:80px; padding:8px; border:1.5px solid #cbd5e1; border-radius:8px; text-align:center; font-size:15px"> <span style="font-size:12px; color:#64748b">metri</span></div>'
+      +'<div style="font-size:11px; color:#64748b; margin-top:4px">📍 '+pl.lat.toFixed(5)+', '+pl.lon.toFixed(5)+(corretta?' <span style="color:#16a34a; font-weight:700">(corretta da te)</span>':'')+'</div>'
+      +'<div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap"><button onclick="impostaPosizionePlesso('+i+')" style="background:#16a34a; color:white; border:0; border-radius:6px; padding:5px 9px; font-size:11px; font-weight:800; cursor:pointer">📍 Il plesso è dove sono ora</button>'
+      +'<a href="'+esc(pl.maps)+'" target="_blank" style="background:#e0f2fe; color:#0369a1; border-radius:6px; padding:5px 9px; font-size:11px; font-weight:800; text-decoration:none">Vedi su Maps</a>'
+      +(corretta?'<button onclick="ripristinaPosizionePlesso('+i+')" style="background:#94a3b8; color:white; border:0; border-radius:6px; padding:5px 9px; font-size:11px; font-weight:800; cursor:pointer">↩️ Torna all\'originale</button>':'')+'</div></div>';
   }).join('');
-  modal.innerHTML='<div style="background:white; border-radius:14px; padding:16px; width:100%; max-width:420px; max-height:94vh; overflow:auto; border:2.5px solid #0ea5e9">'
-    +'<div style="display:flex; justify-content:space-between; align-items:center"><h3 style="margin:0; color:#0369a1; font-size:16px">📍 Raggio dei plessi</h3>'
+  modal.innerHTML='<div style="background:white; border-radius:14px; padding:16px; width:100%; max-width:440px; max-height:94vh; overflow:auto; border:2.5px solid #0ea5e9">'
+    +'<div style="display:flex; justify-content:space-between; align-items:center"><h3 style="margin:0; color:#0369a1; font-size:16px">📍 Plessi: raggio e posizione</h3>'
     +'<button onclick="chiudiRaggiPlessi()" style="background:#64748b; color:white; border:0; border-radius:50%; width:28px; height:28px; font-weight:800; cursor:pointer">✕</button></div>'
-    +'<div style="font-size:11px; color:#64748b; margin:8px 0">Distanza massima dal plesso entro cui si può timbrare (da 20 a 500 metri). Vale per tutti i tablet.</div>'+righe
+    +'<div style="font-size:11px; color:#64748b; margin:8px 0">Raggio: distanza massima dal plesso per timbrare (20-500 m). Se un plesso non "aggancia", vai dentro il plesso, tocca "Aggiorna GPS" nella pagina principale e poi qui <b>"Il plesso è dove sono ora"</b>: la posizione si corregge su tutti i tablet.</div>'+righe
     +'<button onclick="salvaRaggiPlessi()" style="margin-top:12px; width:100%; background:#0ea5e9; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">💾 Salva i raggi</button></div>';
 }
 function chiudiRaggiPlessi(){ var m=document.getElementById('modalRaggi'); if(m) m.style.display='none'; }
@@ -4046,7 +4103,7 @@ async function confermaPinSicuro(){
   }
 }
 
-setInterval(()=>{ caricaPresenzeManuali(); caricaStraordinari(); caricaVariazioni(); caricaPinAdmin(); caricaRaggi(); }, 30000);
+setInterval(()=>{ caricaPresenzeManuali(); caricaStraordinari(); caricaVariazioni(); caricaPinAdmin(); caricaRaggi(); caricaPosizioniPlessi(); }, 30000);
 setInterval(()=>{ caricaCondivise(); caricaBacheca(); caricaNoGps(); caricaGiustificativi(); caricaConfig(); }, 3000);
 
 try{ applicaModoProva(); }catch(e){}
@@ -4054,7 +4111,7 @@ window.addEventListener('load', ()=>{ try{ applicaModoProva(); }catch(e){}
   renderPlessiUI();
   try{ caricaAnagraficaCloud(); }catch(e){}
   try{ aggiornaLog(); }catch(e){}
-  setTimeout(()=>{ try{ caricaPinAdmin(); caricaRaggi(); caricaPresenzeManuali(); caricaStraordinari(); caricaVariazioni(); caricaConfig(); caricaCondivise(); caricaBacheca(); caricaNoGps(); caricaGiustificativi(); aggiornaLogNoGps(); }catch(e){} }, 500);
+  setTimeout(()=>{ try{ caricaPinAdmin(); caricaRaggi(); caricaPosizioniPlessi(); caricaPresenzeManuali(); caricaStraordinari(); caricaVariazioni(); caricaConfig(); caricaCondivise(); caricaBacheca(); caricaNoGps(); caricaGiustificativi(); aggiornaLogNoGps(); }catch(e){} }, 500);
   try{ attivaGPS(); }catch(e){}
   setTimeout(()=>{ try{ attivaGPS(); avviaWatchGPS(); }catch(e){} }, 1000);
 });
