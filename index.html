@@ -317,10 +317,10 @@ const LISTA_COMPLETA_DIPENDENTI_V59 = [
 
 PLESSI_BASE=[
  {n:'Pietrobono', lat:41.626603, lon:13.331938, cls:'pietrobono', maps:'https://maps.google.com/?q=41.626603,13.331938', icon:'🏫'},
- {n:'Rinascita', lat:41.637975, lon:13.332529, cls:'rinascita', maps:'https://maps.app.goo.gl/x26Tji7C34tJxsu77', icon:'🌱', raggio:150},
+ {n:'Rinascita', lat:41.63719, lon:13.33214, cls:'rinascita', maps:'https://maps.google.com/?q=41.63719,13.33214', icon:'🌱', raggio:150},
  {n:'XXIII', lat:41.623487, lon:13.323672, cls:'xxiii', maps:'https://maps.google.com/?q=41.623487,13.323672', icon:'📚'},
  {n:'Verdi', lat:41.622454, lon:13.334451, cls:'verdi', maps:'https://maps.google.com/?q=41.622454,13.334451', icon:'🎵'},
- {n:'Pinocchio', lat:41.6404, lon:13.3501, cls:'pinocchio', maps:'https://maps.app.goo.gl/v2sHzUAjFGAFwMav5?g_st=ac', icon:'🥺'},
+ {n:'Pinocchio', lat:41.62262, lon:13.32436, cls:'pinocchio', maps:'https://maps.google.com/?q=41.62262,13.32436', icon:'🥺'},
  {n:'Spinelli', lat:41.613259, lon:13.336852, cls:'spinelli', maps:'https://maps.google.com/?q=41.613259,13.336852', icon:'⭐'}
 ];
 const GEOFENCE=100;   // raggio standard in metri
@@ -1707,7 +1707,8 @@ function apriRegistroStampa(){
     +'</div>'
     +'<div style="font-size:11px; color:#64748b; margin-top:6px">Con presenze e assenze spuntate vedi tutti i giorni di servizio, anche quelli senza nessuna registrazione. Un dipendente per pagina. Per i permessi orari trovi i totali delle ore.</div>'
     +'<button onclick="apriOrePermessi()" style="margin-top:10px; width:100%; background:#0d9488; color:white; border:0; border-radius:10px; padding:10px; font-weight:800; font-size:13px; cursor:pointer">⏱️ Inserisci le ore dei permessi (da recuperare, visite...)</button>'
-    +'<button onclick="stampaRegistro()" style="margin-top:12px; width:100%; background:#0369a1; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">🖨️ Anteprima e stampa</button></div>';
+    +'<button onclick="esportaRegistroExcel()" style="margin-top:12px; width:100%; background:#16a34a; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">📥 Esporta in Excel</button>'
+    +'<button onclick="stampaRegistro()" style="margin-top:8px; width:100%; background:#0369a1; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">🖨️ Anteprima e stampa</button></div>';
 }
 // ===== COMPLETA LE ORE DEI PERMESSI ORARI =====
 function apriOrePermessi(){
@@ -1798,6 +1799,82 @@ async function salvaOrePermessi(){
   btn.disabled=false; btn.textContent='💾 Salva le ore';
   renderOrePermessi();
   alert(esiti.some(function(ok){ return !ok; }) ? '⚠️ Alcune ore non sono state salvate nel cloud. Controlla internet e riprova.' : '✅ Ore salvate per '+mod.length+' permessi.');
+}
+
+// ===== ESPORTAZIONE EXCEL del registro (presenze e/o assenze) =====
+function righeRegistroExcel(o){
+  var persone=anagrafiche.filter(function(a){ return o.sel==='TUTTI' || (o.sel.indexOf('P:')===0 ? a.plesso===o.sel.slice(2) : a.nome===o.sel.slice(2)); }).sort(function(a,b){ return a.nome<b.nome?-1:1; });
+  var a1=o.dal.split('-'), a2=o.al.split('-'), inizio=new Date(+a1[0],+a1[1]-1,+a1[2]), fine=new Date(+a2[0],+a2[1]-1,+a2[2]);
+  var conteggiate=timbratureConteggiate(), giorniN=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+  var righe=[['Dipendente','Qualifica','Plesso','Nomina','Data','Giorno','Orario','Ore lavorate','Assenza','Ore permesso','Dettagli','Note']];
+  var riep=[['Dipendente','Tipo di assenza','Giorni','Ore di permesso']];
+  persone.forEach(function(a){
+    var ass={}, oreT={}, ndT={}, cur=new Date(inizio.getFullYear(),inizio.getMonth(),inizio.getDate());
+    while(cur<=fine){
+      var d=datiGiornoRegistro(a,cur,conteggiate), gAll=d.giust, g=(gAll && o.tipiSel[gAll.tipo]) ? gAll : null;
+      var inServ=d.slots.length>0 && inServizio(a,cur);
+      var mostraPres=o.pres && d.haPresenza, mostraAss=o.ass && !!g, vuoto=!d.haPresenza && !gAll && inServ && o.pres && o.ass;
+      if(mostraPres || mostraAss || vuoto){
+        var orario='', ore='', note=[], tipo='', orePerm='', dett=[];
+        if(d.haPresenza && o.pres){
+          orario=d.coppie.pairs.map(function(p){ return p[0].ora+' - '+p[1].ora; }).join(' / ');
+          if(d.coppie.aperta){ orario+=(orario?' / ':'')+d.coppie.aperta.ora+' - ?'; note.push('uscita mancante'); }
+          if(d.minLav!==null) ore=minToHM(d.minLav+d.permMin);
+          if(d.plesso && d.plesso!==a.plesso) note.push('@ '+d.plesso);
+          if(d.manuale) note.push('inserita a mano');
+          if(d.nota) note.push(d.nota);
+        }
+        if(g && o.ass){
+          tipo=tipoConAltro(g);
+          if(dettaglio104(g)) dett.push(dettaglio104(g));
+          if(TIPI_ORARI.indexOf(g.tipo)>=0){
+            var mp=oreDiPermesso(g,d);
+            if(mp!==null){ orePerm=minToHM(mp); oreT[tipo]=(oreT[tipo]||0)+mp; } else { orePerm='non indicate'; ndT[tipo]=(ndT[tipo]||0)+1; }
+          }
+          if(!d.haPresenza && TETTI_PERMESSI[g.tipo]){ var pm=hmToMin(g.ore)||0; dett.push('+ servizio '+minToHM(Math.max(0,d.minPrev-pm))); if(o.pres) ore=minToHM(d.minPrev); }
+          ass[tipo]=(ass[tipo]||0)+1;
+        }
+        if(vuoto) note.push('nessuna registrazione');
+        righe.push([a.nome,a.qualifica||'',a.plesso||'',a.nomina||'',fmtDataIt(cur.getTime()),giorniN[cur.getDay()],orario,ore,tipo,orePerm,dett.join(' - '),note.join(' - ')]);
+      }
+      cur.setDate(cur.getDate()+1);
+    }
+    Object.keys(ass).forEach(function(t){ riep.push([a.nome,t,String(ass[t]),(oreT[t]!==undefined ? minToHM(oreT[t]) : '')+(ndT[t]?(oreT[t]!==undefined?' ':'')+'(+'+ndT[t]+' senza ore)':'')]); });
+  });
+  return {righe:righe, riep:riep};
+}
+function scaricaCsvRighe(tabelle, nomeFile){
+  var csv=[];
+  tabelle.forEach(function(t,i){
+    if(i>0) csv.push('');
+    if(t.titolo) csv.push('"'+t.titolo+'"');
+    t.righe.forEach(function(r){ csv.push(r.map(function(c){ return '"'+celleCsv(c)+'"'; }).join(';')); });
+  });
+  var blob=new Blob([aWin1252(csv.join('\r\n'))],{type:'text/csv;charset=windows-1252;'});
+  var a=document.createElement('a'); a.download=nomeFile; a.href=window.URL.createObjectURL(blob); a.style.display='none'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+function esportaRegistroExcel(){
+  var sel=document.getElementById('regDip').value, dal=document.getElementById('regDal').value, al=document.getElementById('regAl').value;
+  var pres=document.getElementById('regPres').checked, ass=document.getElementById('regAss').checked;
+  if(!dal || !al){ alert('Scegli le date Dal / Al.'); return; }
+  if(dal>al){ alert('La data "Dal" è dopo la data "Al".'); return; }
+  if(!pres && !ass){ alert('Spunta almeno una voce: presenze e/o assenze.'); return; }
+  var tipiSel={}; Array.prototype.forEach.call(document.querySelectorAll('.regTipo'), function(c){ if(c.checked) tipiSel[c.getAttribute('data-v')]=true; });
+  if(ass && !Object.keys(tipiSel).length){ alert('Scegli almeno un tipo di assenza.'); return; }
+  var r=righeRegistroExcel({sel:sel, dal:dal, al:al, pres:pres, ass:ass, tipiSel:tipiSel});
+  if(r.righe.length<2){ alert('Nessuna registrazione nel periodo scelto.'); return; }
+  var tabelle=[{titolo:'REGISTRO '+(pres&&ass?'PRESENZE E ASSENZE':(pres?'PRESENZE':'ASSENZE'))+' dal '+giornoIt(dal)+' al '+giornoIt(al), righe:r.righe}];
+  if(ass && r.riep.length>1) tabelle.push({titolo:'RIEPILOGO ASSENZE', righe:r.riep});
+  scaricaCsvRighe(tabelle,'Registro_'+(pres&&ass?'presenze_assenze':(pres?'presenze':'assenze'))+'_'+new Date().toISOString().slice(0,10)+'.csv');
+}
+// dalla finestra delle assenze (area con PIN): tutte le assenze del periodo
+function esportaAssenzeExcel(){
+  var dip=document.getElementById('stpDip').value, dal=document.getElementById('stpDal').value, al=document.getElementById('stpAl').value;
+  if(!dal || !al){ alert('Scegli le date Dal / Al.'); return; }
+  var tipiSel={}; TIPI_ASSENZA.forEach(function(t){ tipiSel[t[0]]=true; });
+  var r=righeRegistroExcel({sel:(dip==='TUTTI'?'TUTTI':'E:'+dip), dal:dal, al:al, pres:false, ass:true, tipiSel:tipiSel});
+  if(r.righe.length<2){ alert('Nessuna assenza nel periodo scelto.'); return; }
+  scaricaCsvRighe([{titolo:'ASSENZE dal '+giornoIt(dal)+' al '+giornoIt(al), righe:r.righe},{titolo:'RIEPILOGO ASSENZE', righe:r.riep}],'Assenze_'+new Date().toISOString().slice(0,10)+'.csv');
 }
 
 function regTipiTutti(v){ Array.prototype.forEach.call(document.querySelectorAll('.regTipo'), function(c){ c.checked=v; }); }
@@ -2448,6 +2525,7 @@ function apriGestioneGiustificativi(){
     +'<label style="font-size:11px; font-weight:700; display:block; margin-top:6px">Parentela:</label><select id="giustParentela" style="'+inp+'">'+optPar+'</select>'
     +'<label style="font-size:11px; font-weight:700; display:block; margin-top:6px">Rivedibile? <span style="font-weight:400; color:#64748b">(facoltativo)</span></label><select id="giustRivedibile" style="'+inp+'"><option value="">-- non indicato --</option><option value="si">Sì, rivedibile</option><option value="no">No, non rivedibile</option></select></div>';
   html += '<button onclick="aggiungiGiustificativo()" style="background:#8b5cf6; color:white; border:0; border-radius:8px; padding:10px; font-weight:800; width:100%; margin-top:10px; cursor:pointer">➕ Registra Assenza</button>';
+  html += '<button onclick="richiediModificaAssenza()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:10px; font-weight:800; width:100%; margin-top:8px; cursor:pointer">✏️ Modifica un\'assenza già registrata (PIN)</button>';
   html += '</div>';
 
   var prot = '';
@@ -2459,6 +2537,7 @@ function apriGestioneGiustificativi(){
   prot += '<div><label style="font-size:11px; font-weight:700; display:block">Al:</label><input type="date" id="stpAl" value="'+alStr+'" style="'+inp+'"></div>';
   prot += '</div>';
   prot += '<button onclick="stampaAssenze()" style="background:#0ea5e9; color:white; border:0; border-radius:8px; padding:10px; font-weight:800; width:100%; margin-top:10px; cursor:pointer">🖨️ Anteprima e stampa</button>';
+  prot += '<button onclick="esportaAssenzeExcel()" style="background:#16a34a; color:white; border:0; border-radius:8px; padding:10px; font-weight:800; width:100%; margin-top:8px; cursor:pointer">📥 Esporta le assenze in Excel</button>';
   prot += '</div>';
 
   prot += '<button onclick="apriOrePermessi()" style="margin-bottom:8px; width:100%; background:#0d9488; color:white; border:0; border-radius:8px; padding:9px; font-weight:800; font-size:12px; cursor:pointer">⏱️ Inserisci le ore dei permessi orari</button>';
@@ -2601,6 +2680,12 @@ async function salvaModificaAssenza(){
   alert(ok ? '✅ Assenza modificata.' : '⚠️ Alcune modifiche non sono state salvate nel cloud. Controlla internet e riprova.');
 }
 
+function richiediModificaAssenza(){
+  apriModalPinSicuro("Modifica assenza", "Inserisci il PIN per modificare o eliminare le assenze già registrate:", function(){
+    var a=document.getElementById('areaProtettaGiust');
+    if(a){ a.innerHTML=window._htmlGiustProtetto||''; renderListaGiustificativi(); try{ a.scrollIntoView({behavior:'smooth', block:'start'}); }catch(e){} }
+  });
+}
 function richiediSbloccoGiust(){
   apriModalPinSicuro("Stampa e elenco assenze", "Inserisci il PIN per stampare le assenze e vedere l'elenco delle assenze registrate:", function(){
     var a=document.getElementById('areaProtettaGiust');
