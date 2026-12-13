@@ -450,6 +450,8 @@ function erroreTetto(nome, tipo, minRichiesti, dataIt){
   return '';
 }
 const TIPI_PARZIALI=['Permesso Orario da recuperare','Permesso Motivi personali e/o familiari','Visita Specialistica']; // si possono combinare con gli orari di presenza
+// un permesso e' "a ore" se e' di tipo orario (il riposo compensativo senza ore vale invece una giornata intera)
+function eOrario(g){ return TIPI_ORARI.indexOf(g.tipo)>=0 && !(g.tipo===TIPO_ORE_ECC && !g.ore); }
 const TIPI_ORARI=['Permesso Orario da recuperare','Permesso Motivi personali e/o familiari','Visita Specialistica','Permesso orario visita medica','Permesso orario assemblea sindacale','Riposo compensativo (ore eccedenti)'];
 function annoScolasticoDi(d){ return d.getMonth()>=8 ? d.getFullYear() : d.getFullYear()-1; }
 function etichettaAnnoScol(anno){ return anno+'/'+String(anno+1).slice(-2); }
@@ -1807,9 +1809,9 @@ function righeRegistroExcel(o){
   var a1=o.dal.split('-'), a2=o.al.split('-'), inizio=new Date(+a1[0],+a1[1]-1,+a1[2]), fine=new Date(+a2[0],+a2[1]-1,+a2[2]);
   var conteggiate=timbratureConteggiate(), giorniN=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
   var righe=[['Dipendente','Qualifica','Plesso','Nomina','Data','Giorno','Orario','Ore lavorate','Assenza','Ore permesso','Dettagli','Note']];
-  var riep=[['Dipendente','Tipo di assenza','Giorni','Ore di permesso']];
+  var riep=[['Dipendente','Tipo di assenza','Giorni di assenza','N. permessi a ore','Ore di permesso']];
   persone.forEach(function(a){
-    var ass={}, oreT={}, ndT={}, cur=new Date(inizio.getFullYear(),inizio.getMonth(),inizio.getDate());
+    var ass={}, nPerm={}, oreT={}, ndT={}, cur=new Date(inizio.getFullYear(),inizio.getMonth(),inizio.getDate());
     while(cur<=fine){
       var d=datiGiornoRegistro(a,cur,conteggiate), gAll=d.giust, g=(gAll && o.tipiSel[gAll.tipo]) ? gAll : null;
       var inServ=d.slots.length>0 && inServizio(a,cur);
@@ -1832,14 +1834,15 @@ function righeRegistroExcel(o){
             if(mp!==null){ orePerm=minToHM(mp); oreT[tipo]=(oreT[tipo]||0)+mp; } else { orePerm='non indicate'; ndT[tipo]=(ndT[tipo]||0)+1; }
           }
           if(!d.haPresenza && TETTI_PERMESSI[g.tipo]){ var pm=hmToMin(g.ore)||0; dett.push('+ servizio '+minToHM(Math.max(0,d.minPrev-pm))); if(o.pres) ore=minToHM(d.minPrev); }
-          ass[tipo]=(ass[tipo]||0)+1;
+          if(eOrario(g)) nPerm[tipo]=(nPerm[tipo]||0)+1; else ass[tipo]=(ass[tipo]||0)+1;
         }
         if(vuoto) note.push('nessuna registrazione');
         righe.push([a.nome,a.qualifica||'',a.plesso||'',a.nomina||'',fmtDataIt(cur.getTime()),giorniN[cur.getDay()],orario,ore,tipo,orePerm,dett.join(' - '),note.join(' - ')]);
       }
       cur.setDate(cur.getDate()+1);
     }
-    Object.keys(ass).forEach(function(t){ riep.push([a.nome,t,String(ass[t]),(oreT[t]!==undefined ? minToHM(oreT[t]) : '')+(ndT[t]?(oreT[t]!==undefined?' ':'')+'(+'+ndT[t]+' senza ore)':'')]); });
+    var tipiR=Object.keys(ass).concat(Object.keys(nPerm).filter(function(t){ return ass[t]===undefined; }));
+    tipiR.forEach(function(t){ riep.push([a.nome,t,ass[t]?String(ass[t]):'',nPerm[t]?String(nPerm[t]):'',nPerm[t]?((oreT[t]!==undefined ? minToHM(oreT[t]) : '0:00')+(ndT[t]?' (+'+ndT[t]+' senza ore indicate)':'')):'']); });
   });
   return {righe:righe, riep:riep};
 }
@@ -1903,7 +1906,7 @@ function stampaRegistro(){
   var th='border:1px solid #94a3b8; padding:4px; background:#e2e8f0; text-align:left; font-size:11px', td='border:1px solid #94a3b8; padding:4px; font-size:11px; vertical-align:top';
   var blocchi=[];
   persone.forEach(function(a){
-    var righe='', totMin=0, nPres=0, ass={}, permTot={}, permND={}, nRighe=0;
+    var righe='', totMin=0, nPres=0, ass={}, assOre={}, permTot={}, permND={}, nRighe=0;
     var cur=new Date(inizio.getFullYear(),inizio.getMonth(),inizio.getDate());
     while(cur<=fine){
       var d=datiGiornoRegistro(a,cur,conteggiate), gAll=d.giust, g=(gAll && tipiSel[gAll.tipo]) ? gAll : null;
@@ -1933,7 +1936,7 @@ function stampaRegistro(){
             var pm=hmToMin(g.ore)||0, resto=Math.max(0,d.minPrev-pm);
             det+=' + servizio '+minToHM(resto); if(inclPres){ ore=minToHM(d.minPrev); totMin+=d.minPrev; nPres++; }
           }
-          note.push(det); ass[tipoConAltro(g)]=(ass[tipoConAltro(g)]||0)+1;
+          note.push(det); ass[tipoConAltro(g)]=(ass[tipoConAltro(g)]||0)+1; if(eOrario(g)) assOre[tipoConAltro(g)]=true;
         }
         if(vuoto) note.push('— nessuna registrazione —');
         righe+='<tr><td style="'+td+'">'+esc(fmtDataIt(cur.getTime()))+'</td><td style="'+td+'">'+giorniN[cur.getDay()]+'</td><td style="'+td+'">'+esc(orario)+'</td><td style="'+td+'; text-align:right">'+esc(ore)+'</td><td style="'+td+'">'+esc(note.join(' · '))+'</td></tr>';
@@ -1945,7 +1948,8 @@ function stampaRegistro(){
     var riep=[];
     if(inclPres) riep.push('<b>Giorni di presenza: '+nPres+'</b> &nbsp;|&nbsp; <b>Ore totali: '+minToHM(totMin)+'</b>');
     if(inclAss && Object.keys(ass).length){
-      riep.push('<b>Assenze:</b> '+Object.keys(ass).map(function(k){ return esc(k)+': '+ass[k]+' gg'; }).join(' &nbsp;|&nbsp; '));
+      var nGg=0; Object.keys(ass).forEach(function(k){ if(!assOre[k]) nGg+=ass[k]; });
+      riep.push('<b>Assenze:</b> '+Object.keys(ass).map(function(k){ return esc(k)+': '+ass[k]+(assOre[k] ? (ass[k]===1?' permesso':' permessi') : ' gg'); }).join(' &nbsp;|&nbsp; ')+(nGg ? ' &nbsp;|&nbsp; <b>Totale giorni di assenza: '+nGg+'</b>' : ''));
       var tipiOre=Object.keys(permTot).concat(Object.keys(permND).filter(function(k){ return permTot[k]===undefined; }));
       if(tipiOre.length){
         var sommaP=0;
@@ -2881,17 +2885,29 @@ function stampaAssenze(){
   nomi.forEach(function(nome){
     var lista=perDip[nome].slice().sort(function(a,b){ return parseDataIt(normData(a.data))-parseDataIt(normData(b.data)); });
     var a=anagrafiche.find(function(x){ return x.nome===nome; });
-    var riep={}; lista.forEach(function(g){ riep[g.tipo]=(riep[g.tipo]||0)+1; });
+    var giorniT={}, permT={}, nGiorni=0, minTot=0;
+    var conteggiateA=timbratureConteggiate();
+    var infoOre={};
+    lista.forEach(function(g){
+      var k=tipoConAltro(g);
+      if(eOrario(g)){
+        var d0=dataDaGiust(g), mp=null;
+        if(a && d0) mp=oreDiPermesso(g, datiGiornoRegistro(a,d0,conteggiateA));
+        infoOre[idGiust(g)]=mp;
+        var e=(permT[k]=permT[k]||{n:0,min:0,nd:0}); e.n++; if(mp!==null){ e.min+=mp; minTot+=mp; } else e.nd++;
+      } else { giorniT[k]=(giorniT[k]||0)+1; nGiorni++; }
+    });
     html+='<div style="margin-bottom:18px; page-break-inside:avoid">';
     html+='<div style="font-size:14px; font-weight:800">'+esc(nome)+'</div>';
     if(a){ html+='<div style="font-size:11px; color:#475569">'+esc(a.qualifica||'')+(a.plesso?' - '+esc(a.plesso):'')+(a.nomina?' - '+esc(a.nomina):'')+'</div>'; }
     html+='<table style="width:100%; border-collapse:collapse; font-size:12px; margin-top:4px"><tr><th style="'+th+'; width:30%">Data</th><th style="'+th+'">Tipo di assenza</th></tr>';
-    lista.forEach(function(g){ html+='<tr><td style="'+td+'">'+esc(normData(g.data))+'</td><td style="'+td+'">'+esc(tipoConAltro(g))+(g.ore?' ('+esc(g.ore)+')':'')+(dettaglio104(g)?'<br><span style="font-size:11px">'+esc(dettaglio104(g))+'</span>':'')+'</td></tr>'; });
+    lista.forEach(function(g){ html+='<tr><td style="'+td+'">'+esc(normData(g.data))+'</td><td style="'+td+'">'+esc(tipoConAltro(g))+(eOrario(g) ? (infoOre[idGiust(g)]!==null && infoOre[idGiust(g)]!==undefined ? ' ('+minToHM(infoOre[idGiust(g)])+' ore)' : ' (ore non indicate)') : (g.ore?' ('+esc(g.ore)+')':''))+(dettaglio104(g)?'<br><span style="font-size:11px">'+esc(dettaglio104(g))+'</span>':'')+'</td></tr>'; });
     html+='</table>';
     var extra='';
     if(a && a.ferieAPIniziali!=null){ var fu2=ferieAPUsate(nome); extra+='<div style="font-size:11px; margin-top:3px">🌴 Ferie anno prec.: iniziali '+a.ferieAPIniziali+' - usate '+fu2+' = <b>residuo '+(a.ferieAPIniziali-fu2)+' giorni</b></div>'; }
     if(a && a.oreEccIniziali!=null){ var ou2=oreEccUsateMin(a); extra+='<div style="font-size:11px; margin-top:3px">⏱️ Ore eccedenti: iniziali '+minToHM(a.oreEccIniziali)+' - usate '+minToHM(ou2)+' = <b>residuo '+minToHM(a.oreEccIniziali-ou2)+'</b></div>'; }
-    html+='<div style="font-size:11px; margin-top:4px"><b>Riepilogo:</b> '+Object.keys(riep).map(function(k){ return esc(k)+': '+riep[k]; }).join(' &nbsp;|&nbsp; ')+' &nbsp;|&nbsp; <b>Totale giorni: '+lista.length+'</b></div>';
+    if(nGiorni) html+='<div style="font-size:11px; margin-top:4px"><b>Assenze a giornata:</b> '+Object.keys(giorniT).map(function(k){ return esc(k)+': '+giorniT[k]+' gg'; }).join(' &nbsp;|&nbsp; ')+' &nbsp;|&nbsp; <b>Totale giorni di assenza: '+nGiorni+'</b></div>';
+    if(Object.keys(permT).length) html+='<div style="font-size:11px; margin-top:4px"><b>Permessi a ore:</b> '+Object.keys(permT).map(function(k){ var e=permT[k]; return esc(k)+': '+e.n+(e.n===1?' permesso':' permessi')+' = <b>'+minToHM(e.min)+' ore</b>'+(e.nd?' (+'+e.nd+' senza ore indicate)':''); }).join(' &nbsp;|&nbsp; ')+' &nbsp;|&nbsp; <b>Totale ore di permesso: '+minToHM(minTot)+'</b></div>';
     var annoRif=annoScolasticoDi(new Date(dMs));
     Object.keys(TETTI_PERMESSI).forEach(function(tp){
       var uu=minPermessoUsati(nome,tp,annoRif);
