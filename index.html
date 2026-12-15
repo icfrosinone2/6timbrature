@@ -1212,7 +1212,8 @@ function apriStraordinari(){
     +'<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px"><div><label style="font-size:12px; font-weight:700">Giorno:</label><input type="date" id="strData" value="'+oggi+'" style="'+inp+'"></div>'
     +'<div><label style="font-size:12px; font-weight:700">Ore (es. 1:30):</label><input type="text" id="strOre" placeholder="1:30" style="'+inp+'"></div></div>'
     +'<label style="font-size:12px; font-weight:700; display:block; margin-top:8px">Nota (facoltativa):</label><input type="text" id="strNota" placeholder="es. riunione, progetto..." style="'+inp+'">'
-    +'<button onclick="registraStraordinario()" style="margin-top:10px; width:100%; background:#16a34a; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">💶 Registra straordinario</button></div>'
+    +'<button id="strBtn" onclick="registraStraordinario()" style="margin-top:10px; width:100%; background:#16a34a; color:white; border:0; border-radius:10px; padding:12px; font-weight:900; font-size:14px; cursor:pointer">💶 Registra straordinario</button>'
+    +'<button id="strAnnulla" onclick="annullaModificaStraordinario()" style="display:none; margin-top:6px; width:100%; background:#94a3b8; color:white; border:0; border-radius:10px; padding:9px; font-weight:800; font-size:13px; cursor:pointer">✖ Annulla la modifica</button></div>'
     +'<div style="margin-top:14px; font-weight:800; font-size:13px">Elenco e totali</div>'
     +'<select id="strFiltro" onchange="renderStraordinari()" style="'+inp+'; margin-top:6px">'+optT+'</select>'
     +'<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px"><div><label style="font-size:11px; font-weight:700">Dal:</label><input type="date" id="strDal" value="'+primo+'" onchange="renderStraordinari()" style="'+inp+'"></div>'
@@ -1222,19 +1223,54 @@ function apriStraordinari(){
   renderStraordinari();
   caricaStraordinari();
 }
-function chiudiStraordinari(){ var m=document.getElementById('modalStraord'); if(m) m.style.display='none'; }
+function chiudiStraordinari(){ var m=document.getElementById('modalStraord'); if(m) m.style.display='none'; window._strModifica=null; }
 
 async function registraStraordinario(){
   var nome=document.getElementById('strDip').value, giorno=document.getElementById('strData').value;
   var ore=hmToMin(document.getElementById('strOre').value), nota=(document.getElementById('strNota').value||'').trim();
   if(!nome||!giorno){ alert('Scegli dipendente e giorno.'); return; }
   if(ore===null || ore<=0 || ore>12*60){ alert('Ore non valide. Scrivi per esempio 1:30'); return; }
+  // modifica di uno straordinario gia' inserito
+  if(window._strModifica){
+    var x0=straordinari.find(function(y){ return idStr(y)===window._strModifica; });
+    if(!x0){ annullaModificaStraordinario(); alert('Questo straordinario non esiste più.'); return; }
+    x0.nome=nome; x0.data=giornoIt(giorno); x0.min=ore; x0.ore=minToHM(ore); x0.nota=nota;
+    if(!nota) delete x0.nota;
+    salvaStrLocali();
+    var okM=true;
+    if(x0._k){
+      var o=Object.assign({},x0); delete o._k; delete o._posting; delete o._del;
+      try{ await fetchWithFallback("/straordinari/"+x0._k+".json",{method:"PUT", body:JSON.stringify(o), headers:JSON_H}); }catch(e){ okM=false; }
+    } else { postaStraord(x0); }
+    annullaModificaStraordinario(); renderStraordinari();
+    try{ var ris2=document.getElementById('risultatoResoconto'); if(ris2 && ris2.innerHTML) generaResocontoInterno(); }catch(e){}
+    alert(okM ? '✅ Straordinario modificato: '+nome+' - '+x0.data+' - '+x0.ore : '⚠️ Modifica non salvata nel cloud ('+(ultimoErroreRete||'rete')+'). Riprova.');
+    return;
+  }
   var x={nome:nome, data:giornoIt(giorno), min:ore, ore:minToHM(ore), nota:nota, timestamp:Date.now()};
   straordinari.push(x); salvaStrLocali(); renderStraordinari();
   document.getElementById('strOre').value=''; document.getElementById('strNota').value='';
   await postaStraord(x);
   try{ var ris=document.getElementById('risultatoResoconto'); if(ris && ris.innerHTML) generaResocontoInterno(); }catch(e){}
   alert('✅ Straordinario registrato: '+nome+' - '+x.data+' - '+x.ore);
+}
+function modificaStraordinario(id){
+  var x=straordinari.find(function(y){ return idStr(y)===id; }); if(!x) return;
+  window._strModifica=id;
+  var p=normData(x.data).split('/');
+  document.getElementById('strDip').value=x.nome;
+  document.getElementById('strData').value=p[2]+'-'+p[1]+'-'+p[0];
+  document.getElementById('strOre').value=x.ore||minToHM(x.min);
+  document.getElementById('strNota').value=x.nota||'';
+  var b=document.getElementById('strBtn'); if(b){ b.textContent='💾 Salva la modifica'; b.style.background='#0ea5e9'; }
+  var a=document.getElementById('strAnnulla'); if(a) a.style.display='block';
+  var m=document.getElementById('modalStraord'); if(m){ var box=m.firstChild; if(box && box.scrollTo) box.scrollTo(0,0); else if(box) box.scrollTop=0; }
+}
+function annullaModificaStraordinario(){
+  window._strModifica=null;
+  var b=document.getElementById('strBtn'); if(b){ b.textContent='💶 Registra straordinario'; b.style.background='#16a34a'; }
+  var a=document.getElementById('strAnnulla'); if(a) a.style.display='none';
+  var o=document.getElementById('strOre'); if(o) o.value=''; var n=document.getElementById('strNota'); if(n) n.value='';
 }
 function filtraStraordinari(){
   var f=document.getElementById('strFiltro').value, dal=document.getElementById('strDal').value, al=document.getElementById('strAl').value;
@@ -1257,7 +1293,7 @@ function renderStraordinari(){
   }
   lista.forEach(function(x){
     html+='<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; background:white; border:1px solid #cbd5e1; padding:6px; border-radius:6px; margin-bottom:4px; font-size:11px"><div><b>'+esc(x.nome)+'</b> - '+esc(normData(x.data))+' - <b style="color:#15803d">'+esc(x.ore||minToHM(x.min))+'</b>'+(x.nota?' <span style="color:#64748b">('+esc(x.nota)+')</span>':'')+'</div>'
-      +'<button onclick="eliminaStraordinario(\''+idStr(x)+'\')" style="background:#ef4444; color:white; border:0; border-radius:4px; padding:4px 8px; font-size:10px; cursor:pointer; flex:none">Elimina</button></div>';
+      +'<div style="display:flex; gap:4px; flex:none"><button onclick="modificaStraordinario(\''+idStr(x)+'\')" style="background:#0ea5e9; color:white; border:0; border-radius:4px; padding:4px 8px; font-size:10px; cursor:pointer">Modifica</button><button onclick="eliminaStraordinario(\''+idStr(x)+'\')" style="background:#ef4444; color:white; border:0; border-radius:4px; padding:4px 8px; font-size:10px; cursor:pointer">Elimina</button></div></div>';
   });
   div.innerHTML=html || '<div style="color:#94a3b8; text-align:center; padding:10px; font-size:12px">Nessuno straordinario nel periodo</div>';
 }
@@ -1856,6 +1892,45 @@ function scaricaCsvRighe(tabelle, nomeFile){
   var blob=new Blob([aWin1252(csv.join('\r\n'))],{type:'text/csv;charset=windows-1252;'});
   var a=document.createElement('a'); a.download=nomeFile; a.href=window.URL.createObjectURL(blob); a.style.display='none'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
 }
+// ===== File Excel vero (.xlsx) con colonne larghe e date; se la libreria non e' raggiungibile si scarica il CSV =====
+function caricaSheetJS(){
+  return new Promise(function(res,rej){
+    if(window.XLSX) return res(window.XLSX);
+    var sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload=function(){ window.XLSX ? res(window.XLSX) : rej(new Error('libreria non caricata')); };
+    sc.onerror=function(){ rej(new Error('libreria Excel non raggiungibile')); };
+    document.head.appendChild(sc);
+  });
+}
+function cellaExcel(v){
+  if(typeof v!=='string') return v;
+  var m=v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if(m) return new Date(+m[3],+m[2]-1,+m[1]);
+  if(/^\d{1,6}$/.test(v)) return Number(v);
+  return v;
+}
+async function scaricaExcelRighe(tabelle, nomeBase){
+  try{
+    var X=await caricaSheetJS(), wb=X.utils.book_new();
+    tabelle.forEach(function(t,idx){
+      var rows=t.righe.map(function(r){ return r.map(cellaExcel); });
+      var offset=0; if(t.titolo){ rows.unshift([t.titolo],[]); offset=2; }
+      var ws=X.utils.aoa_to_sheet(rows,{cellDates:true});
+      var nCol=0; t.righe.forEach(function(r){ nCol=Math.max(nCol,r.length); });
+      var larg=[]; for(var c=0;c<nCol;c++){ var w=10; t.righe.forEach(function(r){ var L=String(r[c]==null?'':r[c]).length; if(L>w) w=L; }); larg.push({wch:Math.min(w+2,60)}); }
+      ws['!cols']=larg;
+      Object.keys(ws).forEach(function(k){ if(k[0]!=='!' && ws[k].t==='d') ws[k].z='dd/mm/yyyy'; });
+      X.utils.book_append_sheet(wb, ws, (t.nome||('Foglio'+(idx+1))).slice(0,31));
+    });
+    X.writeFile(wb, nomeBase+'.xlsx', {cellDates:true});
+    return true;
+  }catch(e){
+    scaricaCsvRighe(tabelle, nomeBase+'.csv');
+    alert('Non sono riuscito a creare il file Excel (serve la connessione a internet): ho scaricato un file CSV, che si apre comunque con Excel.');
+    return false;
+  }
+}
+
 function esportaRegistroExcel(){
   var sel=document.getElementById('regDip').value, dal=document.getElementById('regDal').value, al=document.getElementById('regAl').value;
   var pres=document.getElementById('regPres').checked, ass=document.getElementById('regAss').checked;
@@ -1866,9 +1941,9 @@ function esportaRegistroExcel(){
   if(ass && !Object.keys(tipiSel).length){ alert('Scegli almeno un tipo di assenza.'); return; }
   var r=righeRegistroExcel({sel:sel, dal:dal, al:al, pres:pres, ass:ass, tipiSel:tipiSel});
   if(r.righe.length<2){ alert('Nessuna registrazione nel periodo scelto.'); return; }
-  var tabelle=[{titolo:'REGISTRO '+(pres&&ass?'PRESENZE E ASSENZE':(pres?'PRESENZE':'ASSENZE'))+' dal '+giornoIt(dal)+' al '+giornoIt(al), righe:r.righe}];
-  if(ass && r.riep.length>1) tabelle.push({titolo:'RIEPILOGO ASSENZE', righe:r.riep});
-  scaricaCsvRighe(tabelle,'Registro_'+(pres&&ass?'presenze_assenze':(pres?'presenze':'assenze'))+'_'+new Date().toISOString().slice(0,10)+'.csv');
+  var tabelle=[{nome:'Registro', titolo:'REGISTRO '+(pres&&ass?'PRESENZE E ASSENZE':(pres?'PRESENZE':'ASSENZE'))+' dal '+giornoIt(dal)+' al '+giornoIt(al), righe:r.righe}];
+  if(ass && r.riep.length>1) tabelle.push({nome:'Riepilogo assenze', titolo:'RIEPILOGO ASSENZE', righe:r.riep});
+  scaricaExcelRighe(tabelle,'Registro_'+(pres&&ass?'presenze_assenze':(pres?'presenze':'assenze'))+'_'+new Date().toISOString().slice(0,10));
 }
 // dalla finestra delle assenze (area con PIN): tutte le assenze del periodo
 function esportaAssenzeExcel(){
@@ -1877,7 +1952,7 @@ function esportaAssenzeExcel(){
   var tipiSel={}; TIPI_ASSENZA.forEach(function(t){ tipiSel[t[0]]=true; });
   var r=righeRegistroExcel({sel:(dip==='TUTTI'?'TUTTI':'E:'+dip), dal:dal, al:al, pres:false, ass:true, tipiSel:tipiSel});
   if(r.righe.length<2){ alert('Nessuna assenza nel periodo scelto.'); return; }
-  scaricaCsvRighe([{titolo:'ASSENZE dal '+giornoIt(dal)+' al '+giornoIt(al), righe:r.righe},{titolo:'RIEPILOGO ASSENZE', righe:r.riep}],'Assenze_'+new Date().toISOString().slice(0,10)+'.csv');
+  scaricaExcelRighe([{nome:'Assenze', titolo:'ASSENZE dal '+giornoIt(dal)+' al '+giornoIt(al), righe:r.righe},{nome:'Riepilogo', titolo:'RIEPILOGO ASSENZE', righe:r.riep}],'Assenze_'+new Date().toISOString().slice(0,10));
 }
 
 function regTipiTutti(v){ Array.prototype.forEach.call(document.querySelectorAll('.regTipo'), function(c){ c.checked=v; }); }
